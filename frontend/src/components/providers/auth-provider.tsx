@@ -3,6 +3,18 @@
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 
+interface ConsultantProfile {
+  id: string;
+  domain: 'LEGAL' | 'ASTROLOGY' | 'MEDICAL' | 'EDUCATION';
+  verificationStatus: 'PENDING' | 'VERIFIED' | 'REJECTED';
+  isAvailable: boolean;
+  ratingAvg: number;
+  ratingCount: number;
+  totalConsultations: number;
+  consultationFee: number;
+  currency: string;
+}
+
 interface User {
   id: string;
   email: string;
@@ -14,6 +26,7 @@ interface User {
   timezone: string;
   locale: string;
   currency: string;
+  consultant?: ConsultantProfile;
 }
 
 interface AuthContextType {

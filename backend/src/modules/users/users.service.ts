@@ -141,6 +141,19 @@ export class UsersService {
       locale: user.locale,
       currency: user.currency,
       preferences: user.preferences || null,
+      consultant: user.consultant
+        ? {
+            id: user.consultant.id,
+            domain: user.consultant.domain,
+            verificationStatus: user.consultant.verificationStatus,
+            isAvailable: user.consultant.isAvailable,
+            ratingAvg: Number(user.consultant.ratingAvg),
+            ratingCount: user.consultant.ratingCount,
+            totalConsultations: user.consultant.totalConsultations,
+            consultationFee: Number(user.consultant.consultationFee),
+            currency: user.consultant.currency,
+          }
+        : null,
       createdAt: user.createdAt,
       lastLoginAt: user.lastLoginAt,
     };
