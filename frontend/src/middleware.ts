@@ -10,15 +10,18 @@ const PUBLIC_ROUTES = [
   '/register',
   '/forgot-password',
   '/reset-password',
-  '/2fa-setup',
-  '/2fa-verify',
-  '/auth', // OAuth callback routes (e.g. /auth/callback)
 ];
+
+const ADMIN_ROUTES = ['/dashboard/admin'];
 
 export default function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   const isPublicRoute = PUBLIC_ROUTES.some(
+    (route) => pathname === route || pathname.startsWith(`${route}/`),
+  );
+
+  const isAdminRoute = ADMIN_ROUTES.some(
     (route) => pathname === route || pathname.startsWith(`${route}/`),
   );
 
@@ -31,8 +34,20 @@ export default function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL('/user', request.url));
   }
 
+  // Admin routes: redirect non-authenticated users to login.
+  if (isAdminRoute && !hasAuthCookie) {
+    const loginUrl = new URL('/login', request.url);
+    loginUrl.searchParams.set('callbackUrl', pathname);
+    return NextResponse.redirect(loginUrl);
+  }
+
+  // Authenticated users only: /2fa-setup, /2fa-verify, /auth (OAuth callbacks).
+  // These are handled by the server-side auth check (would redirect to login
+  // if unauthenticated even without the middleware guard below).
+  const isAuthRoute = pathname.startsWith('/2fa-') || pathname.startsWith('/auth');
+
   // Unauthenticated users are sent to login, preserving the target page.
-  if (!hasAuthCookie && !isPublicRoute && !pathname.startsWith('/api/')) {
+  if (!hasAuthCookie && !isPublicRoute && !isAdminRoute && !isAuthRoute && !pathname.startsWith('/api/')) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('callbackUrl', pathname);
     return NextResponse.redirect(loginUrl);
