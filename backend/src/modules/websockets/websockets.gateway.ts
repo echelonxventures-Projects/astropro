@@ -28,11 +28,18 @@ import { createAdapter } from '@socket.io/redis-adapter';
  * - If the gateway is disabled (WEBSOCKETS_ENABLED=false) the app still
  *   runs; services simply fall back to polling/notifications.
  */
+const ALLOWED_ORIGINS = (process.env.CORS_ORIGINS || 'http://localhost:3000')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
 @WebSocketGateway({
   namespace: '/realtime',
   cors: {
     origin: (origin: string | undefined, cb: (err: Error | null, allow?: boolean) => void) => {
-      cb(null, true);
+      // Same-origin / non-browser requests have no Origin header — allow.
+      if (!origin || ALLOWED_ORIGINS.includes(origin)) return cb(null, true);
+      cb(new Error('Origin not allowed by CORS'), false);
     },
     credentials: true,
   },
@@ -66,9 +73,20 @@ export class WebsocketsGateway implements OnGatewayConnection, OnGatewayDisconne
 
   async handleConnection(client: Socket) {
     try {
+      // The platform JWT lives in an httpOnly cookie, so the browser cannot
+      // read it into auth.token. Accept, in order:
+      //   1. auth.token from the handshake (non-browser / explicit token)
+      //   2. Authorization header
+      //   3. the access_token httpOnly cookie sent with the handshake request
+      const cookieToken = (client.handshake.headers.cookie ?? '')
+        .split(/;\s*/)
+        .map((c) => c.split('='))
+        .find(([k]) => k === 'access_token')?.[1];
+
       const token =
         (client.handshake.auth?.token as string) ||
-        (client.handshake.headers.authorization?.replace('Bearer ', '') ?? '');
+        (client.handshake.headers.authorization?.replace('Bearer ', '') ?? '') ||
+        (cookieToken ? decodeURIComponent(cookieToken) : '');
 
       if (!token) throw new UnauthorizedException('Missing token');
 

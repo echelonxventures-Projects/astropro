@@ -5,6 +5,7 @@ import { useAuth } from './auth-provider';
 import { notificationsApi } from '@/lib/api';
 import type { Notification } from '@/lib/api/types';
 import { toast } from '@/components/ui/use-toast';
+import { io, type Socket } from 'socket.io-client';
 
 interface NotificationContextType {
   notifications: Notification[];
@@ -22,7 +23,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isConnected, setIsConnected] = useState(false);
-  const [socket, setSocket] = useState<WebSocket | null>(null);
+  const [socket, setSocket] = useState<Socket | null>(null);
 
   const fetchNotifications = useCallback(async () => {
     if (!user) return;
@@ -59,45 +60,27 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     if (!authLoading && user) {
       fetchNotifications();
 
-      // Connect to WebSocket for real-time notifications
-      const wsUrl = `${process.env.NEXT_PUBLIC_WS_URL || 'ws://localhost:3001'}/realtime`;
-      const ws = new WebSocket(wsUrl);
+      // Connect to the socket.io gateway for real-time notifications.
+      // Auth: the access_token httpOnly cookie is sent automatically with the
+      // handshake because withCredentials is true; the gateway verifies it.
+      const wsUrl = process.env.NEXT_PUBLIC_WS_URL || 'http://localhost:3001';
+      const ws = io(`${wsUrl}/realtime`, { withCredentials: true, transports: ['websocket', 'polling'] });
 
-      ws.onopen = () => {
-        setIsConnected(true);
-        // Authenticate with the WebSocket
-        ws.send(JSON.stringify({ type: 'auth', token: document.cookie.split('access_token=')[1]?.split(';')[0] }));
-      };
+      ws.on('connect', () => setIsConnected(true));
 
-      ws.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data);
-          if (data.type === 'notification') {
-            const notification = data.payload;
-            setNotifications((prev) => [notification, ...prev]);
-            setUnreadCount((prev) => prev + 1);
-            toast({
-              title: notification.title,
-              description: notification.body,
-            });
-          }
-        } catch (error) {
-          console.error('Failed to parse WebSocket message:', error);
-        }
-      };
+      ws.on('notification', (notification: Notification) => {
+        setNotifications((prev) => [notification, ...prev]);
+        setUnreadCount((prev) => prev + 1);
+        toast({ title: notification.title, description: notification.body });
+      });
 
-      ws.onclose = () => {
-        setIsConnected(false);
-      };
-
-      ws.onerror = () => {
-        setIsConnected(false);
-      };
+      ws.on('disconnect', () => setIsConnected(false));
+      ws.on('connect_error', () => setIsConnected(false));
 
       setSocket(ws);
 
       return () => {
-        ws.close();
+        ws.disconnect();
       };
     }
   }, [user, authLoading, fetchNotifications]);
