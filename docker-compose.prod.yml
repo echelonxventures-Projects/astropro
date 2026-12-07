@@ -41,6 +41,12 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     ports: !override []
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     environment:
       NODE_ENV: production
       PORT: 3001
@@ -146,6 +152,12 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     environment:
       NODE_ENV: production
 
