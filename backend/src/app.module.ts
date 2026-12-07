@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { JwtGlobalModule } from './common/jwt-global.module';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AppController } from './app.controller';
@@ -80,6 +81,9 @@ import {
     AdminModule,
     WebsocketsModule,
     ElasticsearchModule,
+    // Provides JwtService globally so the global JwtAuthGuard can resolve it
+    // in every module's context (the guard is instantiated per-module).
+    JwtGlobalModule,
   ],
   controllers: [AppController, HealthController],
   providers: [
