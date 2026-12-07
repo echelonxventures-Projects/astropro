@@ -43,7 +43,7 @@ describe('DocumentsService', () => {
   const createMock = jest.mocked(mockPrisma.document.create);
   const findUniqueMock = jest.mocked(mockPrisma.document.findUnique);
 
-  const buildModule = async (encryptionKey: string): Promise<TestingModule> => {
+  const buildModule = async (encryptionKey: string | null, env = 'development'): Promise<TestingModule> => {
     const module = await Test.createTestingModule({
       providers: [
         DocumentsService,
@@ -56,6 +56,7 @@ describe('DocumentsService', () => {
               if (path === 'documents.storagePath') return storageDir;
               if (path === 'storage.allowedMimeTypes') return ['application/pdf', 'image/png'];
               if (path === 'storage.maxFileSize') return 1024 * 1024;
+              if (path === 'app.nodeEnv') return env;
               return def;
             },
           },
@@ -133,5 +134,28 @@ describe('DocumentsService', () => {
     } as never);
 
     await expect(service.downloadDocument('user-1', 'doc-3')).rejects.toThrow();
+  });
+
+  it('refuses unencrypted uploads in production', async () => {
+    const module = await buildModule(null, 'production');
+    const svc = module.get(DocumentsService);
+
+    await expect(
+      svc.uploadDocument('user-1', file(), { name: 'consent' }),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      svc.uploadDocument('user-1', file(), { name: 'consent' }),
+    ).rejects.toThrow(/requires encryption in production/);
+  });
+
+  it('allows unencrypted uploads in development with a warning', async () => {
+    const module = await buildModule(null, 'development');
+    const svc = module.get(DocumentsService);
+    createMock.mockResolvedValue({ id: 'doc-4', name: 'draft' } as never);
+
+    const doc = await svc.uploadDocument('user-1', file(), { name: 'draft' });
+    expect(mockPrisma.document.create).toHaveBeenCalledTimes(1);
+    const data = mockPrisma.document.create.mock.calls[0][0].data;
+    expect(data.encryptionKeyId).toBe('none');
   });
 });

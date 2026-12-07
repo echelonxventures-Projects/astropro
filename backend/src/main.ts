@@ -1,13 +1,35 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
+import { randomUUID } from 'crypto';
 import { AppModule } from './app.module';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { TimeoutInterceptor } from './common/interceptors/timeout.interceptor';
+
+/**
+ * Initialise Sentry only when SENTRY_DSN is configured.
+ * The SDK is loaded lazily so the app still boots without it installed.
+ */
+function initSentry(dsn: string, environment: string): void {
+  if (!dsn) return;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const Sentry = require('@sentry/node');
+    Sentry.init({
+      dsn,
+      environment,
+      tracesSampleRate: environment === 'production' ? 0.1 : 1.0,
+    });
+    console.log('Sentry initialised');
+  } catch {
+    console.warn('SENTRY_DSN is set but @sentry/node is not installed — skipping');
+  }
+}
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
@@ -20,9 +42,20 @@ async function bootstrap() {
   const nodeEnv = configService.get<string>('NODE_ENV', 'development');
   const corsOrigins = configService.get<string>('CORS_ORIGINS', 'http://localhost:3000').split(',');
 
+  // Sentry (only when DSN is configured)
+  initSentry(configService.get<string>('sentry.dsn', ''), nodeEnv ?? 'development');
+
   // Security
   app.use(helmet());
   app.use(cookieParser());
+
+  // Request ID: echo or generate X-Request-ID for tracing/log correlation.
+  app.use((req: any, res: any, next: () => void) => {
+    const id = req.headers['x-request-id'] || randomUUID();
+    req.id = id;
+    res.setHeader('X-Request-ID', id);
+    next();
+  });
   app.enableCors({
     origin: corsOrigins,
     credentials: true,
@@ -52,6 +85,18 @@ async function bootstrap() {
   app.useGlobalInterceptors(new LoggingInterceptor());
   app.useGlobalInterceptors(new TransformInterceptor());
   app.useGlobalInterceptors(new TimeoutInterceptor());
+
+  // Swagger API docs at /api/docs
+  const swaggerConfig = new DocumentBuilder()
+    .setTitle('Consultancy Platform API')
+    .setDescription('Production API for consultancy bookings, payments and documents')
+    .setVersion('1.0')
+    .addBearerAuth()
+    .build();
+  const swaggerDoc = SwaggerModule.createDocument(app, swaggerConfig);
+  SwaggerModule.setup('api/docs', app, swaggerDoc, {
+    swaggerOptions: { persistAuthorization: true },
+  });
 
   // Graceful shutdown
   app.enableShutdownHooks();

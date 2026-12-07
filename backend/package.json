@@ -54,6 +54,7 @@
     "@paypal/checkout-server-sdk": "^1.0.3",
     "@prisma/client": "^6.0.0",
     "@sendgrid/mail": "^8.1.0",
+    "@sentry/node": "^11.23.0",
     "bcrypt": "^5.1.1",
     "bullmq": "^5.4.0",
     "class-transformer": "^0.5.1",

@@ -100,6 +100,19 @@ export class DocumentsService {
       throw new BadRequestException(`File exceeds the maximum size of ${maxSize} bytes`);
     }
 
+    // In production, refuse to store anything unencrypted.
+    if (!this.s3Enabled && !this.encryptionKey) {
+      const env = this.config.get<string>('app.nodeEnv') ?? 'development';
+      if (env === 'production') {
+        throw new BadRequestException(
+          'Document storage requires encryption in production: set DOCUMENTS_ENCRYPTION_KEY or configure S3 SSE',
+        );
+      }
+      this.logger.warn(
+        'DOCUMENTS_ENCRYPTION_KEY is not set — storing files UNENCRYPTED (development only)',
+      );
+    }
+
     const checksum = createHash('sha256').update(file.buffer).digest('hex');
     const extension = extname(file.originalname).slice(0, 10).toLowerCase() || '.bin';
     const storageKey = `${ownerId}/${randomBytes(16).toString('hex')}${extension}`;
