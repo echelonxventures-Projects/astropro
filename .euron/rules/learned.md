@@ -7,7 +7,7 @@
 - Tests: `cd "/Users/bipin/Desktop/Folders Container/astropro/backend" && npm run test:e2e 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | gre…` works here (passed 5x, last 2026-12-07). Use it to verify changes.
 - Lint / type check: `cd "/Users/bipin/Desktop/Folders Container/astropro/backend" && npx tsc --noEmit 2>&1 | head -10` works here (passed 3x, last 2026-12-07). Use it to verify changes.
 - Lint / type check: `cd "/Users/bipin/Desktop/Folders Container/astropro/backend" && npx tsc --noEmit 2>&1 | head -3; echo "TSC=$?"` works here (passed 3x, last 2026-12-07). Use it to verify changes.
-- Build: `cd "/Users/bipin/Desktop/Folders Container/astropro/frontend" && npx next build 2>&1 | tail -3` works here (passed 3x, last 2026-12-07). Use it to verify changes.
+- Build: `cd "/Users/bipin/Desktop/Folders Container/astropro/frontend" && npx next build 2>&1 | tail -3` works here (passed 5x, last 2026-12-07). Use it to verify changes.
 - Build: `npm install 2>&1 | tail -4 && npm run build 2>&1 | tail -30` works here (passed 2x, last 2026-12-06). Use it to verify changes.
 
 ## Security (from .euron/security/assessment.md)
