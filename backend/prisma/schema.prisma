@@ -1,0 +1,768 @@
+// This is your Prisma schema file,
+// visit https://www.prisma.io/docs/concepts/components/prisma-schema for more information.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ===========================
+// ENUMS
+// ===========================
+
+enum UserRole {
+  SUPER_ADMIN
+  CONSULTANT
+  USER
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum ConsultantDomain {
+  LEGAL
+  ASTROLOGY
+  MEDICAL
+  EDUCATION
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+  RESCHEDULED
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+  DISPUTED
+}
+
+enum PaymentType {
+  APPOINTMENT
+  SUBSCRIPTION
+  DOCUMENT
+  TOP_UP
+}
+
+enum PaymentGateway {
+  STRIPE
+  RAZORPAY
+  PAYPAL
+}
+
+enum PaymentMethod {
+  STRIPE_CARD
+  STRIPE_BANK
+  RAZORPAY_CARD
+  RAZORPAY_UPI
+  PAYPAL
+}
+
+enum TaxType {
+  GST
+  VAT
+  SALES_TAX
+  NONE
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PAID
+  VOID
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELLED
+  EXPIRED
+  PAST_DUE
+}
+
+enum SubscriptionInterval {
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+enum DocumentStatus {
+  ACTIVE
+  ARCHIVED
+  DELETED
+}
+
+enum AccessLevel {
+  VIEW
+  DOWNLOAD
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  PUSH
+  IN_APP
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  BOUNCED
+}
+
+enum NotificationPriority {
+  LOW
+  NORMAL
+  HIGH
+  CRITICAL
+}
+
+enum ChatRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+enum ChatSessionStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum ConsentType {
+  TERMS_OF_SERVICE
+  PRIVACY_POLICY
+  DATA_PROCESSING
+  MEDICAL_DATA
+  MARKETING
+}
+
+enum ConsentStatus {
+  GRANTED
+  REVOKED
+}
+
+enum KycDocumentType {
+  PASSPORT
+  DRIVING_LICENSE
+  NATIONAL_ID
+  PROFESSIONAL_LICENSE
+}
+
+enum KycStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum PayoutStatus {
+  REQUESTED
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+// ===========================
+// MODELS
+// ===========================
+
+model User {
+  id                  String             @id @default(uuid())
+  email               String             @unique
+  emailVerifiedAt     DateTime?          @map("email_verified_at")
+  passwordHash        String?            @map("password_hash")
+  firstName           String             @map("first_name")
+  lastName            String             @map("last_name")
+  phone               String?
+  phoneVerifiedAt     DateTime?          @map("phone_verified_at")
+  avatarUrl           String?            @map("avatar_url")
+  role                UserRole           @default(USER)
+  status              UserStatus         @default(ACTIVE)
+  timezone            String             @default("UTC")
+  locale              String             @default("en")
+  currency            String             @default("USD")
+  twoFactorEnabled    Boolean            @default(false) @map("two_factor_enabled")
+  twoFactorSecret     String?            @map("two_factor_secret")
+  twoFactorBackupCodes String?           @map("two_factor_backup_codes")
+  lastLoginAt         DateTime?          @map("last_login_at")
+  lastLoginIp         String?            @map("last_login_ip")
+  createdAt           DateTime           @default(now()) @map("created_at")
+  updatedAt           DateTime           @updatedAt @map("updated_at")
+  deletedAt           DateTime?          @map("deleted_at")
+
+  // Relations
+  preferences         UserPreferences?
+  oauthAccounts       OauthAccount[]
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  consultant          Consultant?
+  appointments        Appointment[]      @relation("UserAppointments")
+  payments            Payment[]
+  invoices            Invoice[]
+  subscriptions       Subscription[]
+  documents           Document[]
+  documentShares      DocumentShare[]    @relation("SharedWith")
+  sharedDocuments     DocumentShare[]    @relation("SharedBy")
+  notifications       Notification[]
+  chatSessions        AiChatSession[]
+  reviews             Review[]
+  consents            Consent[]
+  auditLogs           AuditLog[]
+  kycRecords          KycRecord[]
+  cancelledBy         Appointment[]      @relation("CancelledBy")
+
+  @@index([email])
+  @@index([role])
+  @@index([status])
+  @@index([createdAt(sort: Desc)])
+  @@map("users")
+}
+
+model UserPreferences {
+  id                           String   @id @default(uuid())
+  userId                       String   @unique @map("user_id")
+  emailNotifications           Json     @default("{}") @map("email_notifications")
+  smsNotifications             Json     @default("{}") @map("sms_notifications")
+  pushNotifications            Json     @default("{}") @map("push_notifications")
+  appointmentReminderMinutes   Int[]    @default([60, 1440]) @map("appointment_reminder_minutes")
+  theme                        String   @default("light")
+  createdAt                    DateTime @default(now()) @map("created_at")
+  updatedAt                    DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preferences")
+}
+
+model OauthAccount {
+  id                    String    @id @default(uuid())
+  userId                String    @map("user_id")
+  provider              String
+  providerAccountId     String    @map("provider_account_id")
+  accessToken           String?   @map("access_token")
+  refreshToken          String?   @map("refresh_token")
+  tokenExpiresAt        DateTime? @map("token_expires_at")
+  scope                 String?
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("oauth_accounts")
+}
+
+model RefreshToken {
+  id                     String   @id @default(uuid())
+  userId                 String   @map("user_id")
+  tokenHash              String   @unique @map("token_hash")
+  expiresAt              DateTime @map("expires_at")
+  revokedAt              DateTime? @map("revoked_at")
+  replacedByTokenHash    String?  @map("replaced_by_token_hash")
+  ipAddress              String?  @map("ip_address")
+  userAgent              String?  @map("user_agent")
+  createdAt              DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@map("refresh_tokens")
+}
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  tokenHash String   @unique @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+model Consultant {
+  id                          String             @id @default(uuid())
+  userId                      String             @unique @map("user_id")
+  domain                      ConsultantDomain
+  bio                         String?
+  tagline                     String?
+  yearsOfExperience           Int                @default(0) @map("years_of_experience")
+  hourlyRate                  Decimal            @map("hourly_rate")
+  consultationFee             Decimal            @map("consultation_fee")
+  currency                    String             @default("USD")
+  ratingAvg                   Decimal            @default(0.00) @map("rating_avg")
+  ratingCount                 Int                @default(0) @map("rating_count")
+  totalConsultations          Int                @default(0) @map("total_consultations")
+  verificationStatus          VerificationStatus @default(PENDING) @map("verification_status")
+  verifiedAt                  DateTime?          @map("verified_at")
+  verifiedBy                  String?            @map("verified_by")
+  licenseNumber               String?            @map("license_number")
+  licenseExpiry               DateTime?          @map("license_expiry")
+  isAvailable                 Boolean            @default(true) @map("is_available")
+  maxDailyAppointments        Int                @default(10) @map("max_daily_appointments")
+  appointmentDurationMinutes  Int                @default(30) @map("appointment_duration_minutes")
+  cancellationPolicyHours     Int                @default(24) @map("cancellation_policy_hours")
+  createdAt                   DateTime           @default(now()) @map("created_at")
+  updatedAt                   DateTime           @updatedAt @map("updated_at")
+
+  user            User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  specialties     ConsultantSpecialty[]
+  availability    ConsultantAvailability[]
+  exceptions      AvailabilityException[]
+  appointments    Appointment[]
+  reviews         Review[]
+  invoices        Invoice[]
+  subscriptions   Subscription[]
+  payouts         ConsultantPayout[]
+
+  @@index([domain])
+  @@index([verificationStatus])
+  @@index([ratingAvg(sort: Desc)])
+  @@index([isAvailable, verificationStatus])
+  @@map("consultants")
+}
+
+model ConsultantPayout {
+  id              String          @id @default(uuid())
+  payoutReference String          @unique @map("payout_reference")
+  consultantId    String          @map("consultant_id")
+  amount          Decimal
+  currency        String
+  bankDetails     Json
+  status          PayoutStatus    @default(REQUESTED) @map("payout_status")
+  processedAt     DateTime?       @map("processed_at")
+  failureReason   String?         @map("failure_reason")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  consultant Consultant @relation(fields: [consultantId], references: [id], onDelete: Cascade)
+
+  @@index([consultantId])
+  @@index([status])
+  @@map("consultant_payouts")
+}
+
+model ConsultantSpecialty {
+  id             String   @id @default(uuid())
+  consultantId   String   @map("consultant_id")
+  name           String
+  description    String?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  consultant Consultant @relation(fields: [consultantId], references: [id], onDelete: Cascade)
+
+  @@unique([consultantId, name])
+  @@index([name])
+  @@map("consultant_specialties")
+}
+
+model ConsultantAvailability {
+  id            String   @id @default(uuid())
+  consultantId  String   @map("consultant_id")
+  dayOfWeek     Int      @map("day_of_week")
+  startTime     DateTime @map("start_time") @db.Time
+  endTime       DateTime @map("end_time") @db.Time
+  isAvailable   Boolean  @default(true) @map("is_available")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  consultant Consultant @relation(fields: [consultantId], references: [id], onDelete: Cascade)
+
+  @@index([consultantId, dayOfWeek])
+  @@map("consultant_availability")
+}
+
+model AvailabilityException {
+  id            String   @id @default(uuid())
+  consultantId  String   @map("consultant_id")
+  date          DateTime @db.Date
+  isAvailable   Boolean  @map("is_available")
+  startTime     DateTime? @map("start_time") @db.Time
+  endTime       DateTime? @map("end_time") @db.Time
+  reason        String?
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  consultant Consultant @relation(fields: [consultantId], references: [id], onDelete: Cascade)
+
+  @@index([consultantId, date])
+  @@map("availability_exceptions")
+}
+
+model Appointment {
+  id                        String            @id @default(uuid())
+  bookingReference          String            @unique @map("booking_reference")
+  consultantId              String            @map("consultant_id")
+  userId                    String            @map("user_id")
+  domain                    ConsultantDomain
+  status                    AppointmentStatus @default(PENDING)
+  scheduledAt               DateTime          @map("scheduled_at")
+  scheduledAtUserTz         DateTime          @map("scheduled_at_user_tz")
+  scheduledAtConsultantTz   DateTime          @map("scheduled_at_consultant_tz")
+  durationMinutes           Int               @map("duration_minutes")
+  endsAt                    DateTime          @map("ends_at")
+  timezoneUser              String            @map("timezone_user")
+  timezoneConsultant        String            @map("timezone_consultant")
+  meetingUrl                String?           @map("meeting_url")
+  meetingId                 String?           @map("meeting_id")
+  notes                     String?
+  consultantNotes           String?           @map("consultant_notes")
+  cancellationReason        String?           @map("cancellation_reason")
+  cancelledBy               String?           @map("cancelled_by")
+  cancelledAt               DateTime?         @map("cancelled_at")
+  rescheduledFrom           String?           @map("rescheduled_from")
+  paymentStatus             PaymentStatus     @default(PENDING) @map("payment_status")
+  amountCharged             Decimal           @default(0) @map("amount_charged")
+  currency                  String
+  reminderSent60min         Boolean           @default(false) @map("reminder_sent_60min")
+  reminderSent24h           Boolean           @default(false) @map("reminder_sent_24h")
+  createdAt                 DateTime          @default(now()) @map("created_at")
+  updatedAt                 DateTime          @updatedAt @map("updated_at")
+
+  consultant  Consultant  @relation(fields: [consultantId], references: [id])
+  user        User        @relation("UserAppointments", fields: [userId], references: [id])
+  payments    Payment[]
+  documents   Document[]
+  reviews     Review[]
+  cancelledByUser User?   @relation("CancelledBy", fields: [cancelledBy], references: [id])
+  rescheduledFromAppointment Appointment? @relation("RescheduledFrom", fields: [rescheduledFrom], references: [id])
+  rescheduledTo   Appointment[] @relation("RescheduledFrom")
+
+  @@index([consultantId, scheduledAt])
+  @@index([userId, scheduledAt])
+  @@index([status])
+  @@index([scheduledAt(sort: Desc)])
+  @@index([domain])
+  @@index([bookingReference])
+  @@map("appointments")
+}
+
+model Payment {
+  id                    String          @id @default(uuid())
+  paymentReference      String          @unique @map("payment_reference")
+  userId                String          @map("user_id")
+  appointmentId         String?         @map("appointment_id")
+  subscriptionId        String?         @map("subscription_id")
+  type                  PaymentType
+  amount                Decimal
+  currency              String
+  taxAmount             Decimal         @default(0) @map("tax_amount")
+  taxRate               Decimal         @default(0) @map("tax_rate")
+  taxType               TaxType?        @map("tax_type")
+  platformFee           Decimal         @default(0) @map("platform_fee")
+  consultantEarning     Decimal         @default(0) @map("consultant_earning")
+  status                PaymentStatus   @default(PENDING)
+  paymentMethod         PaymentMethod   @map("payment_method")
+  paymentGateway        PaymentGateway  @map("payment_gateway")
+  gatewayPaymentId      String?         @map("gateway_payment_id")
+  gatewayCustomerId     String?         @map("gateway_customer_id")
+  failureReason         String?         @map("failure_reason")
+  refundedAmount        Decimal         @default(0) @map("refunded_amount")
+  refundReason          String?         @map("refund_reason")
+  refundedAt            DateTime?       @map("refunded_at")
+  metadata              Json            @default("{}")
+  paidAt                DateTime?       @map("paid_at")
+  createdAt             DateTime        @default(now()) @map("created_at")
+  updatedAt             DateTime        @updatedAt @map("updated_at")
+
+  user         User         @relation(fields: [userId], references: [id])
+  appointment  Appointment? @relation(fields: [appointmentId], references: [id])
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id])
+  invoice      Invoice?
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([appointmentId])
+  @@index([status])
+  @@index([gatewayPaymentId])
+  @@map("payments")
+}
+
+model Invoice {
+  id              String        @id @default(uuid())
+  invoiceNumber   String        @unique @map("invoice_number")
+  paymentId       String        @unique @map("payment_id")
+  userId          String        @map("user_id")
+  consultantId    String?       @map("consultant_id")
+  amount          Decimal
+  taxAmount       Decimal       @map("tax_amount")
+  totalAmount     Decimal       @map("total_amount")
+  currency        String
+  status          InvoiceStatus @default(DRAFT)
+  pdfUrl          String?       @map("pdf_url")
+  issuedAt        DateTime?     @map("issued_at")
+  dueAt           DateTime?     @map("due_at")
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  payment     Payment     @relation(fields: [paymentId], references: [id])
+  user        User        @relation(fields: [userId], references: [id])
+  consultant  Consultant? @relation(fields: [consultantId], references: [id])
+
+  @@map("invoices")
+}
+
+model Subscription {
+  id                      String               @id @default(uuid())
+  userId                  String               @map("user_id")
+  consultantId            String?              @map("consultant_id")
+  planName                String               @map("plan_name")
+  planDescription         String?              @map("plan_description")
+  amount                  Decimal
+  currency                String
+  interval                SubscriptionInterval
+  status                  SubscriptionStatus   @default(ACTIVE)
+  gatewaySubscriptionId   String?              @map("gateway_subscription_id")
+  currentPeriodStart      DateTime             @map("current_period_start")
+  currentPeriodEnd        DateTime             @map("current_period_end")
+  cancelledAt             DateTime?            @map("cancelled_at")
+  cancelAtPeriodEnd       Boolean              @default(false) @map("cancel_at_period_end")
+  createdAt               DateTime             @default(now()) @map("created_at")
+  updatedAt               DateTime             @updatedAt @map("updated_at")
+
+  user         User         @relation(fields: [userId], references: [id])
+  consultant   Consultant?  @relation(fields: [consultantId], references: [id])
+  payments     Payment[]
+
+  @@map("subscriptions")
+}
+
+model Document {
+  id              String         @id @default(uuid())
+  ownerId         String         @map("owner_id")
+  appointmentId   String?        @map("appointment_id")
+  name            String
+  storageKey      String         @map("storage_key")
+  mimeType        String         @map("mime_type")
+  sizeBytes       BigInt         @map("size_bytes")
+  extension       String
+  encryptionKeyId String         @map("encryption_key_id")
+  checksum        String
+  version         Int            @default(1)
+  isLatest        Boolean        @default(true) @map("is_latest")
+  status          DocumentStatus @default(ACTIVE)
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  owner       User           @relation(fields: [ownerId], references: [id])
+  appointment Appointment?   @relation(fields: [appointmentId], references: [id])
+  shares      DocumentShare[]
+
+  @@index([ownerId, createdAt(sort: Desc)])
+  @@index([appointmentId])
+  @@map("documents")
+}
+
+model DocumentShare {
+  id          String      @id @default(uuid())
+  documentId  String      @map("document_id")
+  sharedBy    String      @map("shared_by")
+  sharedWith  String      @map("shared_with")
+  accessLevel AccessLevel @default(VIEW) @map("access_level")
+  expiresAt   DateTime?   @map("expires_at")
+  createdAt   DateTime    @default(now()) @map("created_at")
+
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  sharedByUser User   @relation("SharedBy", fields: [sharedBy], references: [id])
+  sharedWithUser User @relation("SharedWith", fields: [sharedWith], references: [id])
+
+  @@unique([documentId, sharedWith])
+  @@map("document_shares")
+}
+
+model Notification {
+  id           String               @id @default(uuid())
+  userId       String               @map("user_id")
+  type         String
+  title        String
+  message      String
+  channel      NotificationChannel
+  status       NotificationStatus   @default(PENDING)
+  priority     NotificationPriority @default(NORMAL)
+  metadata     Json                 @default("{}")
+  readAt       DateTime?            @map("read_at")
+  sentAt       DateTime?            @map("sent_at")
+  errorMessage String?              @map("error_message")
+  createdAt    DateTime             @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status])
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+model AiChatSession {
+  id           String           @id @default(uuid())
+  userId       String           @map("user_id")
+  domain       ConsultantDomain
+  title        String?
+  status       ChatSessionStatus @default(ACTIVE)
+  messageCount Int              @default(0) @map("message_count")
+  tokenUsage   Int              @default(0) @map("token_usage")
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+
+  user     User            @relation(fields: [userId], references: [id])
+  messages AiChatMessage[]
+
+  @@index([userId, updatedAt(sort: Desc)])
+  @@map("ai_chat_sessions")
+}
+
+model AiChatMessage {
+  id         String    @id @default(uuid())
+  sessionId  String    @map("session_id")
+  role       ChatRole
+  content    String
+  tokenCount Int?      @map("token_count")
+  modelUsed  String?   @map("model_used")
+  metadata   Json      @default("{}")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  session AiChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+  @@map("ai_chat_messages")
+}
+
+model PromptTemplate {
+  id           String   @id @default(uuid())
+  name         String   @unique
+  domain       ConsultantDomain
+  systemPrompt String   @map("system_prompt")
+  variables    Json     @default("[]")
+  version      Int      @default(1)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("prompt_templates")
+}
+
+model Review {
+  id            String   @id @default(uuid())
+  consultantId  String   @map("consultant_id")
+  userId        String   @map("user_id")
+  appointmentId String   @unique @map("appointment_id")
+  rating        Int
+  title         String?
+  comment       String?
+  isVerified    Boolean  @default(true) @map("is_verified")
+  status        String   @default("published")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  consultant  Consultant  @relation(fields: [consultantId], references: [id])
+  user        User        @relation(fields: [userId], references: [id])
+  appointment Appointment @relation(fields: [appointmentId], references: [id])
+
+  @@unique([consultantId, userId, appointmentId])
+  @@index([consultantId, rating(sort: Desc)])
+  @@map("reviews")
+}
+
+model Consent {
+  id          String        @id @default(uuid())
+  userId      String        @map("user_id")
+  consentType ConsentType   @map("consent_type")
+  status      ConsentStatus @default(GRANTED)
+  ipAddress   String?       @map("ip_address")
+  userAgent   String?       @map("user_agent")
+  version     String
+  grantedAt   DateTime      @default(now()) @map("granted_at")
+  revokedAt   DateTime?     @map("revoked_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, consentType, status])
+  @@map("consents")
+}
+
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  userId     String?  @map("user_id")
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id")
+  oldValues  Json?    @map("old_values")
+  newValues  Json?    @map("new_values")
+  ipAddress  String?  @map("ip_address")
+  userAgent  String?  @map("user_agent")
+  metadata   Json     @default("{}")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([entityType, entityId])
+  @@index([action, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@map("audit_logs")
+}
+
+model KycRecord {
+  id              String       @id @default(uuid())
+  userId          String       @map("user_id")
+  documentType    KycDocumentType @map("document_type")
+  documentNumber  String       @map("document_number")
+  documentFrontUrl String      @map("document_front_url")
+  documentBackUrl String?      @map("document_back_url")
+  status          KycStatus    @default(PENDING)
+  reviewedBy      String?      @map("reviewed_by")
+  reviewNotes     String?      @map("review_notes")
+  reviewedAt      DateTime?    @map("reviewed_at")
+  createdAt       DateTime     @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("kyc_records")
+}
+
+model PlatformSetting {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  value       Json
+  description String?
+  isPublic    Boolean  @default(false) @map("is_public")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_settings")
+}
+
+model ReferralCode {
+  id         String   @id @default(uuid())
+  userId     String   @map("user_id")
+  code       String   @unique
+  usageCount Int      @default(0) @map("usage_count")
+  maxUses    Int?     @map("max_uses")
+  expiresAt  DateTime? @map("expires_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@map("referral_codes")
+}

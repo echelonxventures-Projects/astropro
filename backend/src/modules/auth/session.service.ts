@@ -1,0 +1,79 @@
+import { Injectable } from '@nestjs/common';
+import { v4 as uuidv4 } from 'uuid';
+import { createHash } from 'crypto';
+import * as speakeasy from 'speakeasy';
+import { PrismaService } from '../../database/prisma.service';
+
+@Injectable()
+export class SessionService {
+  constructor(private prisma: PrismaService) {}
+
+  async createRefreshToken(
+    userId: string,
+    refreshToken: string,
+    ipAddress?: string | null,
+    userAgent?: string | null,
+  ): Promise<void> {
+    const tokenHash = this.hashToken(refreshToken);
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 30); // 30 days
+
+    await this.prisma.refreshToken.create({
+      data: {
+        userId,
+        tokenHash,
+        expiresAt,
+        ipAddress: ipAddress as string | null,
+        userAgent: userAgent as string | null,
+      },
+    });
+  }
+
+  async revokeToken(userId: string, tokenHash: string): Promise<void> {
+    await this.prisma.refreshToken.update({
+      where: { tokenHash },
+      data: { revokedAt: new Date() },
+    });
+  }
+
+  async revokeTokenChain(userId: string): Promise<void> {
+    await this.prisma.refreshToken.updateMany({
+      where: {
+        userId,
+        revokedAt: null,
+      },
+      data: { revokedAt: new Date() },
+    });
+  }
+
+  async generateTotpSecret(): Promise<{ secret: string; qrCodeUrl: string; backupCodes: string[] }> {
+    const secret = speakeasy.generateSecret({
+      name: 'Consultancy Platform',
+      issuer: 'Consultancy Platform',
+      length: 20,
+    });
+
+    const backupCodes = Array.from({ length: 8 }, () =>
+      Math.random().toString(36).substring(2, 8).toUpperCase(),
+    );
+
+    return {
+      secret: secret.base32,
+      qrCodeUrl: secret.otpauth_url!,
+      backupCodes,
+    };
+  }
+
+  async verifyTotp(secret: string, token: string): Promise<boolean> {
+    return speakeasy.totp.verify({
+      secret,
+      encoding: 'base32',
+      token,
+      window: 1,
+    });
+  }
+
+  private hashToken(token: string): string {
+    return createHash('sha256').update(token).digest('hex');
+  }
+}

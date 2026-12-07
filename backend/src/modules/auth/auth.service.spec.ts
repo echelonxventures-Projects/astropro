@@ -1,0 +1,431 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { ConflictException, ForbiddenException, UnauthorizedException, BadRequestException } from '@nestjs/common';
+import { AuthService } from './auth.service';
+import { PrismaService } from '../../database/prisma.service';
+import { RedisService } from '../../redis/redis.service';
+import { PasswordService } from './password.service';
+import { SessionService } from './session.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
+import { v4 as uuidv4 } from 'uuid';
+import { createHash } from 'crypto';
+
+// ---------------------------------------------------------------------------
+// Plain jest.fn() mock objects. Cast into providers; referenced directly in
+// assertions so no Prisma/Redis concrete types leak into the test typings.
+// ---------------------------------------------------------------------------
+const mockPrisma: {
+  user: { findUnique: jest.Mock; update: jest.Mock; create: jest.Mock };
+  refreshToken: { findUnique: jest.Mock; update: jest.Mock; updateMany: jest.Mock };
+  $transaction: jest.Mock;
+} = {
+  user: { findUnique: jest.fn(), update: jest.fn(), create: jest.fn() },
+  refreshToken: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
+  $transaction: jest.fn(),
+};
+
+const mockRedis = {
+  get: jest.fn(),
+  setex: jest.fn().mockResolvedValue(undefined),
+  del: jest.fn().mockResolvedValue(undefined),
+  ttl: jest.fn(),
+};
+
+const mockJwt = { signAsync: jest.fn(), verifyAsync: jest.fn() };
+const mockPassword = { hash: jest.fn(), verify: jest.fn() };
+const mockSession = {
+  createRefreshToken: jest.fn().mockResolvedValue(undefined),
+  revokeTokenChain: jest.fn().mockResolvedValue(undefined),
+  verifyTotp: jest.fn(),
+  generateTotpSecret: jest.fn().mockResolvedValue({
+    secret: 'JBSWY3DPEHPK3PXP',
+    qrCodeUrl: 'otpauth://totp/test',
+    backupCodes: ['AAAA', 'BBBB', 'CCCC', 'DDDD'],
+  }),
+};
+const mockConfig = { get: jest.fn() };
+const mockNotifications = { sendNotification: jest.fn().mockResolvedValue(undefined) };
+
+const mockTx = {
+  user: { create: jest.fn() },
+  userPreferences: { create: jest.fn().mockResolvedValue(undefined) },
+  consent: { createMany: jest.fn().mockResolvedValue({ count: 2 }) },
+};
+
+// ---------------------------------------------------------------------------
+// Factories
+// ---------------------------------------------------------------------------
+function makeUser(overrides: Record<string, unknown> = {}): any {
+  return {
+    id: uuidv4(),
+    email: 'test@example.com',
+    passwordHash: 'hashed-password',
+    firstName: 'Test',
+    lastName: 'User',
+    phone: null,
+    timezone: 'UTC',
+    locale: 'en',
+    currency: 'USD',
+    role: 'CLIENT',
+    status: 'ACTIVE',
+    avatarUrl: null,
+    lastLoginAt: null,
+    twoFactorEnabled: false,
+    twoFactorSecret: null,
+    ...overrides,
+  };
+}
+
+function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+describe('AuthService', () => {
+  let service: AuthService;
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        AuthService,
+        { provide: PrismaService, useValue: mockPrisma },
+        { provide: RedisService, useValue: mockRedis },
+        { provide: JwtService, useValue: mockJwt },
+        { provide: PasswordService, useValue: mockPassword },
+        { provide: SessionService, useValue: mockSession },
+        { provide: ConfigService, useValue: mockConfig },
+        { provide: NotificationsService, useValue: mockNotifications },
+      ],
+    }).compile();
+
+    service = module.get<AuthService>(AuthService);
+
+    // Default stubs used by generateTokenPair
+    mockConfig.get.mockImplementation((key: string) => (key === 'jwt.accessExpirationSeconds' ? 900 : undefined));
+    mockPrisma.$transaction.mockImplementation(async (cb: Function) => cb(mockTx));
+  });
+
+  // ===================== register =====================
+  describe('register', () => {
+    const dto = {
+      email: 'Test@Example.com',
+      password: 'Str0ng!Pass',
+      firstName: 'Test',
+      lastName: 'User',
+      consentTerms: true,
+      consentPrivacy: true,
+    } as any;
+
+    const ipAddress = '192.168.1.1';
+    const userAgent = 'test-agent';
+
+    it('should throw ConflictException when email already exists', async () => {
+      mockPrisma.user.findUnique.mockResolvedValueOnce(makeUser());
+
+      await expect(service.register(dto, ipAddress, userAgent)).rejects.toThrow(ConflictException);
+      expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
+        where: { email: 'test@example.com' },
+      });
+    });
+
+    it('should throw BadRequestException when consents are missing', async () => {
+      mockPrisma.user.findUnique.mockResolvedValueOnce(null);
+      const badDto = { ...dto, consentTerms: false };
+      await expect(service.register(badDto, ipAddress, userAgent)).rejects.toThrow(BadRequestException);
+    });
+
+    it('should create user, preferences, consents and return tokens', async () => {
+      const user = makeUser();
+      const accessToken = 'access-token-' + uuidv4();
+      const refreshToken = uuidv4();
+      mockJwt.signAsync.mockResolvedValueOnce(accessToken);
+      mockPassword.hash.mockResolvedValueOnce('hashed-password');
+      mockTx.user.create.mockResolvedValueOnce(user);
+
+      const result = await service.register(dto, ipAddress, userAgent);
+
+      expect(result.user.id).toBe(user.id);
+      expect(result.tokens.accessToken).toBe(accessToken);
+      expect(result.tokens.refreshToken).toEqual(expect.any(String));
+      expect(result.tokens.expiresIn).toBe(900);
+      expect(mockPassword.hash).toHaveBeenCalledWith('Str0ng!Pass');
+      expect(mockTx.consent.createMany).toHaveBeenCalledWith({
+        data: expect.arrayContaining([
+          expect.objectContaining({ consentType: 'TERMS_OF_SERVICE' }),
+          expect.objectContaining({ consentType: 'PRIVACY_POLICY' }),
+        ]),
+      });
+      expect(mockSession.createRefreshToken).toHaveBeenCalledWith(
+        user.id,
+        expect.any(String),
+        ipAddress,
+        userAgent,
+      );
+    });
+  });
+
+  // ===================== login =====================
+  describe('login', () => {
+    const dto = { email: 'test@example.com', password: 'correct-password' } as any;
+    const ipAddress = '10.0.0.1';
+
+    it('should throw UnauthorizedException for unknown email', async () => {
+      mockPrisma.user.findUnique.mockResolvedValueOnce(null);
+      await expect(service.login(dto, ipAddress)).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('should throw ForbiddenException for inactive account', async () => {
+      mockPrisma.user.findUnique.mockResolvedValueOnce(makeUser({ status: 'SUSPENDED' }));
+      await expect(service.login(dto, ipAddress)).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should throw UnauthorizedException when user has no passwordHash', async () => {
+      mockPrisma.user.findUnique.mockResolvedValueOnce(makeUser({ passwordHash: null }));
+      await expect(service.login(dto, ipAddress)).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('should throw ForbiddenException when account is locked', async () => {
+      const user = makeUser();
+      mockPrisma.user.findUnique.mockResolvedValueOnce(user);
+      mockRedis.get.mockResolvedValueOnce('5');
+      mockRedis.ttl.mockResolvedValueOnce(120);
+
+      await expect(service.login(dto, ipAddress)).rejects.toThrow(ForbiddenException);
+      expect(mockRedis.get).toHaveBeenCalledWith('failed_login:test@example.com');
+    });
+
+    it('should increment failed attempts on wrong password', async () => {
+      const user = makeUser();
+      mockPrisma.user.findUnique.mockResolvedValueOnce(user);
+      mockRedis.get.mockResolvedValueOnce(null);
+      mockPassword.verify.mockResolvedValueOnce(false);
+
+      await expect(service.login(dto, ipAddress)).rejects.toThrow(UnauthorizedException);
+      expect(mockPassword.verify).toHaveBeenCalledWith('correct-password', user.passwordHash);
+      expect(mockRedis.setex).toHaveBeenCalledWith('failed_login:test@example.com', 1800, '1');
+    });
+
+    it('should return requiresTwoFactor when 2FA enabled and no code provided', async () => {
+      const user = makeUser({ twoFactorEnabled: true, twoFactorSecret: 'base32secret' });
+      mockPrisma.user.findUnique.mockResolvedValueOnce(user);
+      mockRedis.get.mockResolvedValueOnce(null);
+      mockPassword.verify.mockResolvedValueOnce(true);
+
+      const result = await service.login(dto, ipAddress);
+      expect(result).toEqual({ requiresTwoFactor: true });
+    });
+
+    it('should throw UnauthorizedException for invalid 2FA code', async () => {
+      const user = makeUser({ twoFactorEnabled: true, twoFactorSecret: 'base32secret' });
+      mockPrisma.user.findUnique.mockResolvedValueOnce(user);
+      mockRedis.get.mockResolvedValueOnce(null);
+      mockPassword.verify.mockResolvedValueOnce(true);
+      mockSession.verifyTotp.mockResolvedValueOnce(false);
+
+      const dto2FA = { ...dto, twoFactorCode: '123456' };
+      await expect(service.login(dto2FA, ipAddress)).rejects.toThrow(UnauthorizedException);
+      expect(mockSession.verifyTotp).toHaveBeenCalledWith('base32secret', '123456');
+    });
+
+    it('should return user and tokens on successful login', async () => {
+      const user = makeUser();
+      const accessToken = 'access-token-' + uuidv4();
+      const refreshToken = uuidv4();
+      mockPrisma.user.findUnique.mockResolvedValueOnce(user);
+      mockRedis.get.mockResolvedValueOnce(null);
+      mockPassword.verify.mockResolvedValueOnce(true);
+      mockPrisma.user.update.mockResolvedValueOnce({ ...user, lastLoginAt: new Date() });
+      mockJwt.signAsync.mockResolvedValueOnce(accessToken);
+
+      const result = await service.login(dto, ipAddress);
+
+      expect(result).toHaveProperty('user');
+      expect(result).toHaveProperty('tokens');
+      expect((result as any).tokens.accessToken).toBe(accessToken);
+      expect(mockSession.createRefreshToken).toHaveBeenCalledWith(user.id, expect.any(String), ipAddress, undefined);
+      expect(mockRedis.del).toHaveBeenCalledWith('failed_login:test@example.com');
+    });
+  });
+
+  // ===================== refreshTokens =====================
+  describe('refreshTokens', () => {
+    const userId = uuidv4();
+    const refreshToken = 'valid-refresh-token';
+    const tokenHash = hashToken(refreshToken);
+
+    it('should throw UnauthorizedException when stored token not found', async () => {
+      mockPrisma.refreshToken.findUnique.mockResolvedValueOnce(null);
+      await expect(service.refreshTokens(refreshToken, '')).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('should revoke chain and throw when token is already revoked (reuse detection)', async () => {
+      const stored = { tokenHash, userId, expiresAt: new Date(Date.now() + 86400000), revokedAt: new Date(), replacedByTokenHash: null };
+      mockPrisma.refreshToken.findUnique.mockResolvedValueOnce(stored);
+
+      await expect(service.refreshTokens(refreshToken, '')).rejects.toThrow(UnauthorizedException);
+      expect(mockSession.revokeTokenChain).toHaveBeenCalledWith(userId);
+    });
+
+    it('should throw when token has expired', async () => {
+      const past = new Date(Date.now() - 86400000);
+      const stored = { tokenHash, userId, expiresAt: past, revokedAt: null, replacedByTokenHash: null };
+      mockPrisma.refreshToken.findUnique.mockResolvedValueOnce(stored);
+
+      await expect(service.refreshTokens(refreshToken, '')).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('should rotate token and return new pair', async () => {
+      const stored = { tokenHash, userId, expiresAt: new Date(Date.now() + 86400000), revokedAt: null, replacedByTokenHash: null };
+      const accessToken = 'access-token-' + uuidv4();
+      const newRefreshToken = uuidv4();
+      mockPrisma.refreshToken.findUnique.mockResolvedValueOnce(stored);
+      mockJwt.signAsync.mockResolvedValueOnce(accessToken);
+
+      const result = await service.refreshTokens(refreshToken, '192.168.1.1');
+
+      expect(result.accessToken).toBe(accessToken);
+      expect(result.refreshToken).toEqual(expect.any(String));
+      expect(result.refreshToken).not.toBe(refreshToken); // rotation: new token
+      expect(mockPrisma.refreshToken.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { tokenHash },
+          data: expect.objectContaining({
+            revokedAt: expect.any(Date),
+            replacedByTokenHash: expect.any(String),
+          }),
+        }),
+      );
+      expect(mockSession.createRefreshToken).toHaveBeenCalledWith(userId, result.refreshToken, '192.168.1.1');
+    });
+  });
+
+  // ===================== logout =====================
+  describe('logout', () => {
+    const userId = uuidv4();
+    const jti = uuidv4();
+    const refreshToken = 'some-refresh-token';
+
+    it('should blacklist access token and revoke refresh token', async () => {
+      mockPrisma.refreshToken.updateMany.mockResolvedValueOnce({ count: 1 });
+
+      await service.logout(userId, jti, refreshToken);
+
+      expect(mockPrisma.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: { tokenHash: hashToken(refreshToken), userId },
+        data: { revokedAt: expect.any(Date) },
+      });
+      expect(mockRedis.setex).toHaveBeenCalledWith(`blacklist:token:${jti}`, 900, '1');
+    });
+
+    it('should revoke entire token chain when allDevices = true', async () => {
+      await service.logout(userId, jti, refreshToken, true);
+
+      expect(mockSession.revokeTokenChain).toHaveBeenCalledWith(userId);
+      expect(mockPrisma.refreshToken.updateMany).not.toHaveBeenCalled();
+      expect(mockRedis.setex).toHaveBeenCalledWith(`blacklist:token:${jti}`, 900, '1');
+    });
+  });
+
+  // ===================== verifyAccessToken =====================
+  describe('verifyAccessToken', () => {
+    it('should return decoded payload', async () => {
+      const payload = { jti: uuidv4(), sub: uuidv4() };
+      mockJwt.verifyAsync.mockResolvedValueOnce(payload);
+
+      const result = await service.verifyAccessToken('some-token');
+      expect(result).toEqual(payload);
+      expect(mockJwt.verifyAsync).toHaveBeenCalledWith('some-token');
+    });
+  });
+
+  // ===================== 2FA =====================
+  describe('setupTwoFactor', () => {
+    it('should generate secret and backup codes', async () => {
+      const user = makeUser();
+      mockPrisma.user.findUnique.mockResolvedValueOnce(user);
+      mockSession.generateTotpSecret.mockResolvedValueOnce({
+        secret: 'JBSWY3DPEHPK3PXP',
+        qrCodeUrl: 'otpauth://totp/test',
+        backupCodes: ['AAAA', 'BBBB'],
+      });
+      mockPrisma.user.update.mockResolvedValueOnce(undefined);
+
+      const result = await service.setupTwoFactor(user.id);
+      expect(result.secret).toBe('JBSWY3DPEHPK3PXP');
+      expect(result.backupCodes).toHaveLength(2);
+      expect(mockPrisma.user.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: user.id },
+          data: expect.objectContaining({
+            twoFactorSecret: 'JBSWY3DPEHPK3PXP',
+            twoFactorBackupCodes: expect.any(String),
+          }),
+        }),
+      );
+    });
+
+    it('should throw BadRequest when already enabled', async () => {
+      mockPrisma.user.findUnique.mockResolvedValueOnce(
+        makeUser({ twoFactorEnabled: true }),
+      );
+      await expect(service.setupTwoFactor('uid')).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+  });
+
+  describe('verifyTwoFactor', () => {
+    it('should enable 2FA on valid code', async () => {
+      const user = makeUser({ twoFactorSecret: 'base32secret' });
+      mockPrisma.user.findUnique.mockResolvedValueOnce(user);
+      mockSession.verifyTotp.mockReturnValueOnce(true);
+      mockPrisma.user.update.mockResolvedValueOnce(undefined);
+
+      const result = await service.verifyTwoFactor(user.id, '123456');
+      expect(result.enabled).toBe(true);
+      expect(mockPrisma.user.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ twoFactorEnabled: true }),
+        }),
+      );
+    });
+
+    it('should throw on invalid code', async () => {
+      const user = makeUser({ twoFactorSecret: 'base32secret' });
+      mockPrisma.user.findUnique.mockResolvedValueOnce(user);
+      mockSession.verifyTotp.mockReturnValueOnce(false);
+
+      await expect(service.verifyTwoFactor(user.id, '000000')).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+  });
+
+  describe('disableTwoFactor', () => {
+    it('should disable 2FA with valid TOTP code', async () => {
+      const user = makeUser({
+        twoFactorEnabled: true,
+        twoFactorSecret: 'base32secret',
+      });
+      mockPrisma.user.findUnique.mockResolvedValueOnce(user);
+      mockSession.verifyTotp.mockReturnValueOnce(true);
+      mockPrisma.user.update.mockResolvedValueOnce(undefined);
+
+      const result = await service.disableTwoFactor(user.id, '123456');
+      expect(result.disabled).toBe(true);
+      expect(result.method).toBe('totp');
+    });
+
+    it('should throw when 2FA is not enabled', async () => {
+      mockPrisma.user.findUnique.mockResolvedValueOnce(makeUser());
+      await expect(
+        service.disableTwoFactor('uid', '123456'),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+});

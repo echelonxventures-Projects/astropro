@@ -1,0 +1,211 @@
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../../database/prisma.service';
+import { Prisma, ChatRole, ChatSessionStatus } from '@prisma/client';
+import { CreateSessionDto, SendMessageDto, ListSessionsQueryDto } from './dto/ai.dto';
+
+/**
+ * AI chat module.
+ *
+ * Provider is fully env-driven:
+ *  - OPENROUTER_API_KEY set  -> OpenRouter chat completions (any vendor model)
+ *  - OPENAI_API_KEY set      -> OpenAI chat completions
+ *  - neither set             -> the module still runs; sessions/messages are
+ *    persisted and the API answers with an explanatory error, so the rest of
+ *    the app never breaks.
+ * Model, temperature and token limits come from AI config; prompt templates
+ * are read from the PromptTemplate table (seeded), never hard-coded.
+ */
+@Injectable()
+export class AiService {
+  private readonly logger = new Logger(AiService.name);
+
+  constructor(
+    private prisma: PrismaService,
+    private config: ConfigService,
+  ) {}
+
+  private get provider(): 'openrouter' | 'openai' | null {
+    if (this.config.get<string>('ai.openrouterApiKey')) return 'openrouter';
+    if (this.config.get<string>('ai.openaiApiKey')) return 'openai';
+    return null;
+  }
+
+  private get model(): string {
+    return this.provider === 'openrouter'
+      ? this.config.get<string>('ai.openrouterModel')!
+      : this.config.get<string>('ai.openaiModel')!;
+  }
+
+  /** Create a chat session for a user and domain. */
+  async createSession(userId: string, dto: CreateSessionDto) {
+    return this.prisma.aiChatSession.create({
+      data: {
+        userId,
+        domain: dto.domain,
+        title: dto.title ?? null,
+        status: ChatSessionStatus.ACTIVE,
+      },
+    });
+  }
+
+  async listSessions(userId: string, query: ListSessionsQueryDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const where: Prisma.AiChatSessionWhereInput = { userId };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.aiChatSession.findMany({
+        where,
+        skip: (page - 1) * limit,
+        take: limit,
+        orderBy: { updatedAt: 'desc' },
+        select: {
+          id: true, domain: true, title: true, status: true,
+          messageCount: true, tokenUsage: true, createdAt: true, updatedAt: true,
+        },
+      }),
+      this.prisma.aiChatSession.count({ where }),
+    ]);
+    return { items, total, page, limit, pages: Math.ceil(total / limit) };
+  }
+
+  async getSession(userId: string, sessionId: string) {
+    const session = await this.prisma.aiChatSession.findFirst({
+      where: { id: sessionId, userId },
+      include: { messages: { orderBy: { createdAt: 'asc' } } },
+    });
+    if (!session) throw new NotFoundException('Chat session not found');
+    return session;
+  }
+
+  /** Persist a user message and get a model reply appended to the session. */
+  async sendMessage(userId: string, sessionId: string, dto: SendMessageDto) {
+    const session = await this.prisma.aiChatSession.findFirst({
+      where: { id: sessionId, userId },
+    });
+    if (!session) throw new NotFoundException('Chat session not found');
+    if (session.status !== ChatSessionStatus.ACTIVE) {
+      throw new BadRequestException('Chat session is archived');
+    }
+
+    await this.prisma.aiChatMessage.create({
+      data: { sessionId, role: ChatRole.USER, content: dto.content },
+    });
+
+    const history = await this.prisma.aiChatMessage.findMany({
+      where: { sessionId },
+      orderBy: { createdAt: 'asc' },
+      take: 20,
+    });
+
+    const systemPrompt = await this.systemPromptFor(session.domain);
+    const reply = await this.complete(systemPrompt, history.map((m) => ({ role: m.role.toLowerCase(), content: m.content })));
+
+    const assistant = await this.prisma.aiChatMessage.create({
+      data: {
+        sessionId,
+        role: ChatRole.ASSISTANT,
+        content: reply.content,
+        tokenCount: reply.tokens,
+        modelUsed: reply.model,
+      },
+    });
+
+    const updated = await this.prisma.aiChatSession.update({
+      where: { id: sessionId },
+      data: {
+        messageCount: { increment: 2 },
+        tokenUsage: { increment: reply.tokens ?? 0 },
+        title: session.title ?? dto.content.slice(0, 80),
+      },
+    });
+
+    return { session: updated, message: assistant };
+  }
+
+  async archiveSession(userId: string, sessionId: string) {
+    const session = await this.prisma.aiChatSession.findFirst({ where: { id: sessionId, userId } });
+    if (!session) throw new NotFoundException('Chat session not found');
+    return this.prisma.aiChatSession.update({
+      where: { id: sessionId },
+      data: { status: ChatSessionStatus.ARCHIVED },
+    });
+  }
+
+  /** System prompt for a domain comes from the PromptTemplate table. */
+  private async systemPromptFor(domain: string): Promise<string> {
+    const template = await this.prisma.promptTemplate.findFirst({
+      where: { domain: domain as never, isActive: true },
+      orderBy: { version: 'desc' },
+    });
+    return (
+      template?.systemPrompt ??
+      'You are a helpful assistant for the consultancy platform. Answer clearly and concisely.'
+    );
+  }
+
+  /** Call the configured provider; throws a clear error when none is configured. */
+  private async complete(
+    systemPrompt: string,
+    messages: { role: string; content: string }[],
+  ): Promise<{ content: string; tokens: number | null; model: string }> {
+    const maxTokens = this.config.get<number>('ai.maxTokensPerMessage') ?? 1024;
+    const temperature = this.config.get<number>('ai.temperature') ?? 0.3;
+
+    if (this.provider === 'openrouter') {
+      const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.config.get<string>('ai.openrouterApiKey')}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: this.model,
+          max_tokens: maxTokens,
+          temperature,
+          messages: [{ role: 'system', content: systemPrompt }, ...messages],
+        }),
+      });
+      if (!res.ok) throw new ServiceUnavailableException(`AI provider error: ${res.status}`);
+      const json = (await res.json()) as any;
+      return {
+        content: json.choices?.[0]?.message?.content ?? '',
+        tokens: json.usage?.total_tokens ?? null,
+        model: json.model ?? this.model,
+      };
+    }
+
+    if (this.provider === 'openai') {
+      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.config.get<string>('ai.openaiApiKey')}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: this.model,
+          max_tokens: maxTokens,
+          temperature,
+          messages: [{ role: 'system', content: systemPrompt }, ...messages],
+        }),
+      });
+      if (!res.ok) throw new ServiceUnavailableException(`AI provider error: ${res.status}`);
+      const json = (await res.json()) as any;
+      return {
+        content: json.choices?.[0]?.message?.content ?? '',
+        tokens: json.usage?.total_tokens ?? null,
+        model: json.model ?? this.model,
+      };
+    }
+
+    throw new ServiceUnavailableException(
+      'No AI provider is configured. Set OPENROUTER_API_KEY or OPENAI_API_KEY to enable chat.',
+    );
+  }
+}

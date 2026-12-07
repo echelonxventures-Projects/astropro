@@ -1,0 +1,10 @@
+export { api } from './client';
+export * from './types';
+export { authApi } from './auth';
+export { consultantsApi } from './consultants';
+export { appointmentsApi } from './appointments';
+export { paymentsApi } from './payments';
+export { documentsApi } from './documents';
+export { aiApi } from './ai';
+export { notificationsApi } from './notifications';
+export { adminApi } from './admin';

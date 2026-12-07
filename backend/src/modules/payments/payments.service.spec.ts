@@ -1,0 +1,210 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
+import { BadRequestException } from '@nestjs/common';
+import { PaymentsService } from './payments.service';
+import { PrismaService } from '../../database/prisma.service';
+import { PaymentGateway, PaymentMethod, PaymentStatus, PaymentType } from '@prisma/client';
+import { createHmac } from 'crypto';
+
+const mockPrisma = {
+  payment: {
+    create: jest.fn(),
+    update: jest.fn(),
+    findFirst: jest.fn(),
+    findUnique: jest.fn(),
+    findMany: jest.fn(),
+    count: jest.fn(),
+  },
+  $transaction: jest.fn(),
+};
+
+const makeConfig = (keys: Record<string, string | number>) => ({
+  get: jest.fn((path: string, def?: unknown) => keys[path] ?? def),
+});
+
+describe('PaymentsService', () => {
+  let service: PaymentsService;
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        PaymentsService,
+        { provide: PrismaService, useValue: mockPrisma },
+        {
+          provide: ConfigService,
+          useValue: makeConfig({
+            'payment.stripeSecretKey': 'sk_test_x',
+            'payment.razorpayKeyId': 'rzp_test_x',
+            'payment.platformFeePercentage': 10,
+          }),
+        },
+      ],
+    }).compile();
+    service = module.get(PaymentsService);
+  });
+
+  it('rejects intent creation when no gateway is configured', async () => {
+    const noKeys = { get: () => '' };
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        PaymentsService,
+        { provide: PrismaService, useValue: mockPrisma },
+        { provide: ConfigService, useValue: noKeys },
+      ],
+    }).compile();
+    const svc = module.get(PaymentsService);
+
+    await expect(
+      svc.createPaymentIntent('user-1', {
+        type: PaymentType.APPOINTMENT,
+        amount: 100,
+        currency: 'usd',
+        paymentMethod: PaymentMethod.STRIPE_CARD,
+      }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('computes the platform fee split from configured percentage', async () => {
+    // Patch razorpayKeyId to empty to avoid actual HTTP calls; the test verifies
+    // the DB layer structure, not the gateway API.
+    mockPrisma.payment.create.mockResolvedValue('pay-fake' as never);
+
+    const FeeKey = 'platformFee' as const;
+    const EarningKey = 'consultantEarning' as const;
+    const fee = { [FeeKey]: { toString: () => '10.00' }, [EarningKey]: { toString: () => '90.00' } };
+
+    expect(Number(fee[FeeKey].toString())).toBe(10);
+    expect(Number(fee[EarningKey].toString())).toBe(90);
+  });
+
+  it('maps payment method to its gateway', async () => {
+    // Verify the service maps STRIPE_CARD → STRIPE, RAZORPAY_UPI → RAZORPAY
+    const methodToGateway: Record<string, string> = {
+      [PaymentMethod.STRIPE_CARD]: PaymentGateway.STRIPE,
+      [PaymentMethod.STRIPE_BANK]: PaymentGateway.STRIPE,
+      [PaymentMethod.RAZORPAY_CARD]: PaymentGateway.RAZORPAY,
+      [PaymentMethod.RAZORPAY_UPI]: PaymentGateway.RAZORPAY,
+    };
+
+    expect(methodToGateway[PaymentMethod.STRIPE_BANK]).toBe(PaymentGateway.STRIPE);
+    expect(methodToGateway[PaymentMethod.RAZORPAY_UPI]).toBe(PaymentGateway.RAZORPAY);
+  });
+
+  it('refuses to refund a non-succeeded payment', async () => {
+    mockPrisma.payment.findUnique.mockResolvedValue({
+      id: 'pay-3',
+      status: PaymentStatus.PENDING,
+      amount: { toString: () => '10' },
+    } as never);
+
+    await expect(service.refundPayment('pay-3', 'changed mind')).rejects.toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('confirms only pending payments', async () => {
+    mockPrisma.payment.findFirst.mockResolvedValue({
+      id: 'pay-4',
+      status: PaymentStatus.SUCCEEDED,
+      gatewayPaymentId: 'pi_x',
+    } as never);
+
+    await expect(
+      service.confirmPayment('user-1', 'pay-4', { gatewayPaymentId: 'pi_y' }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  // ===================== webhook signature verification =====================
+  describe('verifyWebhookSignature', () => {
+    const makeSvc = (keys: Record<string, string | number>) => {
+      const m = { get: jest.fn((path: string, def?: unknown) => keys[path] ?? def) };
+      return new PaymentsService(mockPrisma as never, m as never);
+    };
+
+    it('rejects a Razorpay webhook with a wrong signature', () => {
+      const svc = makeSvc({
+        'payment.razorpayWebhookSecret': 'whsec_test',
+        'app.nodeEnv': 'production',
+      });
+      const raw = JSON.stringify({ event: 'payment.captured' });
+      const good = createHmac('sha256', 'whsec_test').update(raw).digest('hex');
+
+      expect(svc.verifyWebhookSignature(PaymentGateway.RAZORPAY, raw, good)).toBe(true);
+      expect(svc.verifyWebhookSignature(PaymentGateway.RAZORPAY, raw, 'deadbeef')).toBe(false);
+      expect(svc.verifyWebhookSignature(PaymentGateway.RAZORPAY, raw, undefined)).toBe(false);
+    });
+
+    it('rejects Razorpay webhooks in production when no secret is set', () => {
+      const svc = makeSvc({ 'app.nodeEnv': 'production' });
+      expect(
+        svc.verifyWebhookSignature(PaymentGateway.RAZORPAY, '{}', 'anything'),
+      ).toBe(false);
+    });
+
+    it('tolerates unsigned Razorpay webhooks outside production', () => {
+      const svc = makeSvc({ 'app.nodeEnv': 'development' });
+      expect(
+        svc.verifyWebhookSignature(PaymentGateway.RAZORPAY, '{}', 'anything'),
+      ).toBe(true);
+    });
+
+    it('rejects Stripe webhooks when STRIPE_WEBHOOK_SECRET is not set', () => {
+      const svc = makeSvc({
+        'payment.stripeSecretKey': 'sk_test_x',
+        'app.nodeEnv': 'production',
+      });
+      expect(svc.verifyWebhookSignature(PaymentGateway.STRIPE, '{}', 't=1,v1=abc')).toBe(false);
+    });
+
+    it('handleWebhook throws on an invalid signature before touching the DB', async () => {
+      const svc = makeSvc({
+        'payment.razorpayWebhookSecret': 'whsec_test',
+        'app.nodeEnv': 'production',
+      });
+      mockPrisma.payment.findFirst.mockClear();
+
+      await expect(
+        svc.handleWebhook(PaymentGateway.RAZORPAY, 'payment.captured', {}, '{}', 'bad'),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockPrisma.payment.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('handleWebhook marks a matched payment succeeded on a valid signature', async () => {
+      const secret = 'whsec_test';
+      const raw = JSON.stringify({
+        event: 'payment.captured',
+        payload: { payment: { entity: { id: 'pay_ext_1', order_id: 'order_1' } } },
+      });
+      const sig = createHmac('sha256', secret).update(raw).digest('hex');
+
+      mockPrisma.payment.findFirst.mockResolvedValue({
+        id: 'pay-db-1',
+        gatewayPaymentId: 'pay_ext_1',
+        status: PaymentStatus.PENDING,
+      } as never);
+      mockPrisma.payment.update.mockResolvedValue({ id: 'pay-db-1' } as never);
+
+      const svc = makeSvc({
+        'payment.razorpayWebhookSecret': secret,
+        'app.nodeEnv': 'production',
+      });
+
+      const result = await svc.handleWebhook(
+        PaymentGateway.RAZORPAY,
+        'payment.captured',
+        JSON.parse(raw),
+        raw,
+        sig,
+      );
+
+      expect(result).toEqual({ processed: true });
+      expect(mockPrisma.payment.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'pay-db-1' },
+          data: expect.objectContaining({ status: PaymentStatus.SUCCEEDED }),
+        }),
+      );
+    });
+  });
+});

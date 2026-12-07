@@ -1,0 +1,43 @@
+# Node
+node_modules/
+dist/
+.next/
+out/
+*.log
+
+# Environment
+.env
+.env.local
+.env.production
+.env.*.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Testing
+coverage/
+.nyc_output/
+
+# Prisma
+# NOTE: migrations ARE committed (they are part of the deploy artifact).
+
+# Docker
+*.pid
+
+# Build artifacts
+*.tsbuildinfo
+
+# Added by Euron Code
+.euron/cache/
+.euron/knowledge/
+.euron/security/
+.euron/settings.local.json
+.env.*
+!.env.example

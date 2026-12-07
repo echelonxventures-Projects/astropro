@@ -1,0 +1,102 @@
+import { Injectable, CanActivate, ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { JwtService } from '@nestjs/jwt';
+import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
+import { PrismaService } from '../../database/prisma.service';
+import { RedisService } from '../../redis/redis.service';
+
+// Minimal authenticated-user shape attached to every request by the guard.
+export interface AuthenticatedUser {
+  id: string;
+  email: string;
+  role: string;
+  status: string;
+}
+
+declare module 'express' {
+  interface Request {
+    user?: AuthenticatedUser;
+    id?: string;
+  }
+}
+
+@Injectable()
+export class JwtAuthGuard implements CanActivate {
+  constructor(
+    private reflector: Reflector,
+    private jwtService: JwtService,
+    private prisma: PrismaService,
+    private redis: RedisService,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+
+    if (isPublic) {
+      return true;
+    }
+
+    const request = context.switchToHttp().getRequest();
+    const token = this.extractToken(request);
+
+    if (!token) {
+      throw new UnauthorizedException('Missing authentication token');
+    }
+
+    try {
+      const payload = await this.jwtService.verifyAsync(token);
+
+      // Check if token is blacklisted in Redis
+      const isBlacklisted = await this.redis.get(`blacklist:token:${payload.jti}`);
+      if (isBlacklisted) {
+        throw new UnauthorizedException('Token has been revoked');
+      }
+
+      // Fetch user from database
+      const user = await this.prisma.user.findUnique({
+        where: { id: payload.sub },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          status: true,
+        },
+      });
+
+      if (!user) {
+        throw new UnauthorizedException('User not found');
+      }
+
+      if (user.status !== 'ACTIVE') {
+        throw new UnauthorizedException('Account is not active');
+      }
+
+      request.user = {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        status: user.status,
+      };
+      return true;
+    } catch (error) {
+      if (error instanceof UnauthorizedException) {
+        throw error;
+      }
+      throw new UnauthorizedException('Invalid or expired token');
+    }
+  }
+
+  private extractToken(request: any): string | null {
+    // Check Authorization header
+    const authHeader = request.headers.authorization;
+    if (authHeader?.startsWith('Bearer ')) {
+      return authHeader.substring(7);
+    }
+
+    // Check cookie
+    return request.cookies?.access_token || null;
+  }
+}
