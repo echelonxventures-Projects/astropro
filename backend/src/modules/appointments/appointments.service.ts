@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, BadRequestException, ConflictException }
 import { PrismaService } from '../../database/prisma.service';
 import { TimezoneService } from './timezone.service';
 import { CalendarService } from './calendar.service';
+import { CreateMeetingParams } from './meeting.provider';
 
 @Injectable()
 export class AppointmentsService {
@@ -59,11 +60,20 @@ export class AppointmentsService {
       throw new BadRequestException('Appointments must be booked in the future');
     }
 
+    // Prepare meeting parameters
+    const meetingParams: CreateMeetingParams = {
+      consultantId: data.consultantId,
+      userId,
+      scheduledAt: data.scheduledAt,
+      durationMinutes: duration,
+      timezone: data.timezone,
+    };
+
     // Retry on the rare booking-reference collision (unique index).
     let appointment;
     for (let attempt = 0; attempt < 3; attempt++) {
       const bookingRef = await this.calendarService.generateBookingReference();
-      const meetingUrl = await this.calendarService.generateMeetingUrl();
+      const meetingUrl = await this.calendarService.generateMeetingUrl(meetingParams);
       try {
         appointment = await this.prisma.appointment.create({
           data: {

@@ -157,6 +157,11 @@ services:
 
       # Platform Fee
       PLATFORM_FEE_PERCENTAGE: ${PLATFORM_FEE_PERCENTAGE:-10}
+
+      # Video Meetings (Daily.co)
+      MEETING_PROVIDER: ${MEETING_PROVIDER:-daily}
+      DAILY_API_KEY: ${DAILY_API_KEY}
+      DAILY_DOMAIN: ${DAILY_DOMAIN}
     depends_on:
       migrate:
         condition: service_completed_successfully

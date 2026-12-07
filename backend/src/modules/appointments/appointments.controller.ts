@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { AppointmentsService } from './appointments.service';
+import { MeetingService } from './meeting.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -22,7 +23,10 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 @UseGuards(JwtAuthGuard)
 @Controller('appointments')
 export class AppointmentsController {
-  constructor(private appointmentsService: AppointmentsService) {}
+  constructor(
+    private appointmentsService: AppointmentsService,
+    private meetingService: MeetingService,
+  ) {}
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
@@ -125,6 +129,40 @@ export class AppointmentsController {
   async getDocuments(@Param('id') id: string) {
     // Delegated to documents module
     return { data: { items: [] } };
+  }
+
+  @Get('meeting/:id')
+  @ApiOperation({ summary: 'Get meeting info for appointment' })
+  async getMeetingInfo(@CurrentUser() user: any, @Param('id') id: string) {
+    const appointment = await this.appointmentsService.findById(id, user.id);
+
+    if (!appointment.meetingUrl) {
+      return { data: { meetingUrl: null, hostUrl: null } };
+    }
+
+    // Extract meeting ID from Daily.co URL
+    const meetingUrl = appointment.meetingUrl;
+    const urlParts = meetingUrl.split('/');
+    const meetingId = urlParts[urlParts.length - 1].split('?')[0];
+
+    const meetingInfo = await this.meetingService.getMeetingInfo(meetingId);
+
+    // Generate host URL if user is consultant
+    const consultant = await this.appointmentsService.findConsultantByUserId(user.id);
+    let hostUrl: string | null = null;
+    if (consultant && consultant.id === appointment.consultantId) {
+      const meetingParams = {
+        consultantId: appointment.consultantId,
+        userId: appointment.userId,
+        scheduledAt: appointment.scheduledAt,
+        durationMinutes: appointment.durationMinutes,
+        timezone: appointment.timezoneUser,
+      };
+      const result = await this.meetingService.createMeeting(meetingParams);
+      hostUrl = result.hostUrl ?? null;
+    }
+
+    return { data: { meetingUrl, hostUrl, meetingInfo } };
   }
 
   private async getConsultantId(userId: string): Promise<string> {

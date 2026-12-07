@@ -1,10 +1,15 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { TimezoneService } from './timezone.service';
+import { MeetingService } from './meeting.service';
+import { CreateMeetingParams } from './meeting.provider';
 
 @Injectable()
 export class CalendarService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private meetingService: MeetingService,
+  ) {}
 
   async generateBookingReference(): Promise<string> {
     const date = new Date();
@@ -21,8 +26,13 @@ export class CalendarService {
     return `APT-${dateStr}-${seq}`;
   }
 
-  async generateMeetingUrl(): Promise<string> {
-    const id = Math.random().toString(36).substring(2, 10);
-    return `https://meet.platform.example.com/${id}`;
+  async generateMeetingUrl(params: CreateMeetingParams): Promise<string> {
+    const result = await this.meetingService.createMeeting(params);
+    return result.meetingUrl;
+  }
+
+  async generateHostMeetingUrl(params: CreateMeetingParams): Promise<string> {
+    const result = await this.meetingService.createMeeting(params);
+    return result.hostUrl || result.meetingUrl;
   }
 }

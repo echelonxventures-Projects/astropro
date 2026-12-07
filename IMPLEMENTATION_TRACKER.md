@@ -95,9 +95,12 @@
 
 ---
 
-## 🟡 High Priority Gap #6: Consultant Dashboard - IN PROGRESS
-- [ ] `/consultant/dashboard` route with layout
-- [ ] Schedule management (availability CRUD, exceptions)
+## 🟡 High Priority Gap #6: Consultant Dashboard - ✅ COMPLETE
+- [x] `/consultant/dashboard` route with layout
+- [x] Schedule management (availability CRUD, exceptions)
+- [x] Earnings overview + payout requests
+- [x] Reviews management
+- [x] Appointment management (upcoming/past)
 - [ ] Earnings overview + payout requests
 - [ ] Reviews management
 - [ ] Appointment management (upcoming/past)
