@@ -79,6 +79,27 @@ interface Appointment {
   } | null;
 }
 
+// Backend returns pagination nested, transform to flat PaginatedResponse
+interface BackendPaginatedResponse<T> {
+  items: T[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
+function transformPaginatedResponse<T>(backendResponse: BackendPaginatedResponse<T>): PaginatedResponse<T> {
+  return {
+    items: backendResponse.items,
+    total: backendResponse.pagination.total,
+    page: backendResponse.pagination.page,
+    limit: backendResponse.pagination.limit,
+    totalPages: backendResponse.pagination.totalPages,
+  };
+}
+
 export const consultantsApi = {
   async findAll(filters: ConsultantFilters = {}): Promise<PaginatedResponse<Consultant>> {
     const params = new URLSearchParams();
@@ -151,6 +172,17 @@ export const consultantsApi = {
     await api.patch('/consultants/me/availability', { availability, exceptions });
   },
 
+  async getConsultantAvailability(consultantId: string): Promise<{
+    availability: Array<{ dayOfWeek: number; startTime: string; endTime: string; isAvailable: boolean }>;
+    exceptions: Array<{ date: string; isAvailable: boolean; reason?: string }>;
+  }> {
+    const response = await api.get<{ data: {
+      availability: Array<{ dayOfWeek: number; startTime: string; endTime: string; isAvailable: boolean }>;
+      exceptions: Array<{ date: string; isAvailable: boolean; reason?: string }>;
+    } }>(`/consultants/me/availability`);
+    return response.data;
+  },
+
   // Consultant Dashboard endpoints
   async getDashboardOverview(): Promise<DashboardOverview> {
     const response = await api.get<{ data: DashboardOverview }>('/consultants/me/dashboard');
@@ -164,8 +196,79 @@ export const consultantsApi = {
         searchParams.append(key, String(value));
       }
     });
-    const response = await api.get<{ data: PaginatedResponse<Appointment> }>(`/consultants/me/appointments?${searchParams.toString()}`);
-    return response.data;
+    const response = await api.get<{ data: BackendPaginatedResponse<Appointment> }>(`/consultants/me/appointments?${searchParams.toString()}`);
+    return transformPaginatedResponse(response.data);
+  },
+
+  async getConsultantEarnings(params: { page?: number; limit?: number; fromDate?: string; toDate?: string } = {}): Promise<PaginatedResponse<{
+    id: string;
+    amount: number;
+    consultantEarning: number;
+    currency: string;
+    status: string;
+    paidAt: string | null;
+    appointment: {
+      id: string;
+      bookingReference: string;
+      scheduledAt: string;
+      user: { firstName: string; lastName: string };
+    };
+  }>> {
+    const searchParams = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) {
+        searchParams.append(key, String(value));
+      }
+    });
+    const response = await api.get<{ data: BackendPaginatedResponse<any> }>(`/consultants/me/earnings?${searchParams.toString()}`);
+    return transformPaginatedResponse(response.data);
+  },
+
+  async getConsultantReviews(params: { page?: number; limit?: number; rating?: number } = {}): Promise<PaginatedResponse<{
+    id: string;
+    rating: number;
+    title: string | null;
+    comment: string | null;
+    createdAt: string;
+    user: { firstName: string; lastName: string; avatarUrl: string | null };
+    appointment: { scheduledAt: string };
+    response?: { comment: string; createdAt: string };
+  }>> {
+    const searchParams = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) {
+        searchParams.append(key, String(value));
+      }
+    });
+    const response = await api.get<{ data: BackendPaginatedResponse<any> }>(`/consultants/me/reviews?${searchParams.toString()}`);
+    return transformPaginatedResponse(response.data);
+  },
+
+  async getConsultantPayouts(params: { page?: number; limit?: number } = {}): Promise<PaginatedResponse<{
+    id: string;
+    amount: number;
+    currency: string;
+    status: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+    bankDetails: any;
+    createdAt: string;
+    processedAt: string | null;
+  }>> {
+    const searchParams = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) {
+        searchParams.append(key, String(value));
+      }
+    });
+    const response = await api.get<{ data: BackendPaginatedResponse<any> }>(`/consultants/me/payouts?${searchParams.toString()}`);
+    return transformPaginatedResponse(response.data);
+  },
+
+  async requestPayout(amount: number, bankDetails: any): Promise<{ id: string; amount: number; currency: string; status: string }> {
+    return api.post('/consultants/me/payout', { amount, bankDetails });
+  },
+
+  async respondToReview(reviewId: string, comment: string): Promise<void> {
+    await api.post(`/consultants/me/reviews/${reviewId}/respond`, { comment });
   },
 
   // Admin endpoints
