@@ -4,6 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import {
   OnGatewayConnection,
   OnGatewayDisconnect,
+  OnGatewayInit,
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
@@ -11,6 +12,8 @@ import {
   MessageBody,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
+import { createClient } from 'redis';
+import { createAdapter } from '@socket.io/redis-adapter';
 
 /**
  * Realtime gateway (socket.io).
@@ -34,7 +37,7 @@ import { Server, Socket } from 'socket.io';
     credentials: true,
   },
 })
-export class WebsocketsGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class WebsocketsGateway implements OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit {
   private readonly logger = new Logger(WebsocketsGateway.name);
 
   @WebSocketServer()
@@ -44,6 +47,22 @@ export class WebsocketsGateway implements OnGatewayConnection, OnGatewayDisconne
     private jwtService: JwtService,
     private config: ConfigService,
   ) {}
+
+  afterInit(server: Server) {
+    // Attach the Redis adapter when REDIS_URL is configured so rooms broadcast
+    // across every backend instance. Without it, sockets are per-process only.
+    const redisUrl = this.config.get<string>('redis.url');
+    if (!redisUrl) return;
+
+    try {
+      const pubClient = createClient({ url: redisUrl });
+      const subClient = pubClient.duplicate();
+      server.adapter(createAdapter(pubClient, subClient));
+      this.logger.log('WebSocket Redis adapter attached');
+    } catch (err: any) {
+      this.logger.warn(`WebSocket Redis adapter failed: ${err.message} — running single-instance`);
+    }
+  }
 
   async handleConnection(client: Socket) {
     try {
