@@ -4,6 +4,7 @@ import type { Payment, PaginatedResponse, CreatePaymentIntentDto, ConfirmPayment
 export const paymentsApi = {
   async createIntent(data: CreatePaymentIntentDto): Promise<{
     clientSecret: string;
+    orderId?: string; // Razorpay order_id (backend returns this for RAZORPAY gateway)
     paymentId: string;
     gateway: 'STRIPE' | 'RAZORPAY';
   }> {

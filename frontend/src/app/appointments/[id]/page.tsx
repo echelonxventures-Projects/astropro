@@ -180,7 +180,7 @@ export default function AppointmentDetail() {
     await confirmPayment(result.paymentId, { gatewayPaymentId: result.clientSecret, gateway: 'STRIPE' });
   };
 
-  const handleRazorpayPayment = async (result: { clientSecret: string; paymentId: string; gateway: string }) => {
+  const handleRazorpayPayment = async (result: { clientSecret?: string; orderId?: string; paymentId: string; gateway: string }) => {
     const Razorpay = (window as any).Razorpay;
     if (!Razorpay) {
       toast({ title: 'Error', description: 'Razorpay not loaded. Please refresh and try again.', variant: 'destructive' });
@@ -194,7 +194,7 @@ export default function AppointmentDetail() {
       currency: appointment.currency,
       name: 'Consultancy Platform',
       description: `Appointment with ${appointment.consultant.displayName}`,
-      order_id: result.clientSecret, // This is the order_id from Razorpay
+      order_id: result.orderId, // Backend returns { orderId, clientSecret } for Razorpay
       handler: async (response: any) => {
         await confirmPayment(result.paymentId, { gatewayPaymentId: response.razorpay_payment_id, gateway: 'RAZORPAY' });
       },
