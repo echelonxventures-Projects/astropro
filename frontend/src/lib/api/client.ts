@@ -1,21 +1,16 @@
-import { getCookie } from 'cookies-next/client';
-
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
 async function request<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const accessToken = getCookie('access_token');
-
+  // Authentication is handled by httpOnly cookies (access_token, refresh_token)
+  // sent automatically via `credentials: 'include'`. The backend JwtAuthGuard
+  // reads `request.cookies.access_token`. No Authorization header is needed.
   const headers: HeadersInit = {
     'Content-Type': 'application/json',
     ...options.headers,
   };
-
-  if (accessToken) {
-    (headers as Record<string, string>)['Authorization'] = `Bearer ${accessToken}`;
-  }
 
   const response = await fetch(`${API_URL}${endpoint}`, {
     ...options,

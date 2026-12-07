@@ -12,6 +12,7 @@ const PUBLIC_ROUTES = [
   '/reset-password',
   '/2fa-setup',
   '/2fa-verify',
+  '/auth', // OAuth callback routes (e.g. /auth/callback)
 ];
 
 export default function middleware(request: NextRequest) {
