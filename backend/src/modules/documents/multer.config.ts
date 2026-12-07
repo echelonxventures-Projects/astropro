@@ -18,9 +18,16 @@ export const multerConfig = (configService: ConfigService): MulterOptions => {
   const maxSize = configService.get<number>('storage.maxFileSize') ?? 50 * 1024 * 1024; // 50MB default
   const storagePath = configService.get<string>('documents.storagePath') ?? './uploads';
 
-  // Ensure storage directory exists
-  if (!existsSync(storagePath)) {
-    mkdirSync(storagePath, { recursive: true });
+  // Ensure storage directory exists. Best-effort: in production the app runs
+  // as a non-root user and S3-backed deploys never write locally — the
+  // documents service enforces encryption/S3 regardless. A failure here must
+  // not prevent the app from booting.
+  try {
+    if (!existsSync(storagePath)) {
+      mkdirSync(storagePath, { recursive: true });
+    }
+  } catch {
+    // ignore — upload will surface the error at request time if needed
   }
 
   return {

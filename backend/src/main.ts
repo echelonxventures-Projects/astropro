@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import type { Express } from 'express';
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -56,6 +57,12 @@ async function bootstrap() {
     res.setHeader('X-Request-ID', id);
     next();
   });
+
+  // Behind the nginx reverse proxy, X-Forwarded-* headers carry the real
+  // client IP. Without trusting the proxy, rate limiting sees every request
+  // as coming from the proxy IP (mass lockout risk on shared NAT).
+  (app.getHttpAdapter().getInstance() as Express).set('trust proxy', 1);
+
   app.enableCors({
     origin: corsOrigins,
     credentials: true,

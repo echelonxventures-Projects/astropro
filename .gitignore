@@ -41,3 +41,6 @@ coverage/
 .euron/settings.local.json
 .env.*
 !.env.example
+
+# TLS certificates (issue with certbot; never commit)
+nginx/ssl/

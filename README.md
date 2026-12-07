@@ -45,7 +45,7 @@ make dev
 ### Access Points
 - **Frontend**: http://localhost:3000
 - **Backend API**: http://localhost:3001/api/v1
-- **Health Check**: http://localhost:3001/health
+- **Health Check**: http://localhost:3001/api/v1/health
 - **Prisma Studio**: `make db-studio`
 
 ## 📁 Project Structure
@@ -112,9 +112,8 @@ vision but are **not built**:
 ## 📖 Documentation
 
 - [Architecture Specification](./ARCHITECTURE.md) - Complete system design
-- [API Documentation](./docs/api/openapi.yaml) - OpenAPI spec
-- [Database Schema](./docs/database/erd.md) - Entity relationship diagram
-- [Deployment Guide](./docs/deployment/guide.md) - Production deployment
+- [Implementation Tracker](./IMPLEMENTATION_TRACKER.md) - What is built, verified and pending
+- **API reference** — run the backend and open http://localhost:3001/api/docs (Swagger UI)
 
 ## 🧪 Testing
 
@@ -136,9 +135,28 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 ```
 
 The production overlay (`docker-compose.prod.yml`) uses the multi-stage non-root
-Dockerfiles, does not publish Postgres/Redis ports, and runs Prisma migrations as a
-one-shot service before the API starts. Required environment variables:
-`POSTGRES_PASSWORD`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `APP_SECRET`, `APP_URL`, `CORS_ORIGINS`.
+Dockerfiles, does not publish Postgres/Redis ports (nginx terminates TLS on 80/443),
+resets dev bind mounts, persists documents and backups on named volumes, and runs
+Prisma migrations as a one-shot service before the API starts.
+
+**Required environment variables** (the stack refuses to start without them):
+`POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`,
+`APP_SECRET`, `APP_URL`, `CORS_ORIGINS`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
+`SENDGRID_API_KEY`, `EMAIL_FROM`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_API_URL`,
+`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OPENAI_API_KEY`.
+
+**TLS certificates** — place `fullchain.pem` and `privkey.pem` in `nginx/ssl/`
+(git-ignored), e.g.:
+
+```bash
+certbot certonly --webroot -w /var/www/certbot -d your-domain.com
+cp /etc/letsencrypt/live/your-domain.com/fullchain.pem nginx/ssl/
+cp /etc/letsencrypt/live/your-domain.com/privkey.pem nginx/ssl/
+```
+
+**Backups** — the `db-backup` service dumps daily to the `db_backups` volume
+(`pg_dump -Fc`; restore with `pg_restore -d <db> <file>`). Copy them off-host
+for disaster recovery; retention is `BACKUP_RETENTION_DAYS` (default 30).
 
 ### CI
 `.github/workflows/ci.yml` runs on push/PR to `main`:
