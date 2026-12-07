@@ -116,15 +116,15 @@
 - [x] Stricter per-route rate limits on auth endpoints (@Throttle)
 - [x] DB backup service (pg_dump loop, retention cleanup) in prod compose
 - [x] Payment webhook signature verification (Stripe + Razorpay HMAC) + tests
-- [ ] Sentry init (gated by SENTRY_DSN)
-- [ ] Refuse unencrypted documents in production
-- [ ] Swagger /api/docs mount
-- [ ] Request-ID middleware
-- [ ] Websocket Redis adapter
-- [ ] AI real usage accounting
-- [ ] Prod compose healthchecks (backend + frontend)
-- [ ] Deterministic e2e test specs
-- [ ] CI: npm audit, migrate-diff, gitleaks, docker build
+- [x] Sentry init (gated by SENTRY_DSN, lazy SDK load)
+- [x] Refuse unencrypted documents in production (BadRequestException + 2 tests)
+- [x] Swagger /api/docs mount with Bearer auth
+- [x] Request-ID middleware (echo/generate X-Request-ID)
+- [x] Websocket Redis adapter (gated by REDIS_URL, degrades to single-instance)
+- [x] AI real usage accounting (already used json.usage?.total_tokens)
+- [x] Prod compose healthchecks (backend /health, frontend /)
+- [x] Deterministic e2e test specs (4 tests, mocked Prisma/Redis/Jwt)
+- [x] CI: npm audit, e2e, gitleaks secret scan, prisma validate, compose validation
 
 ## 🔴 Critical Gap #3: Email/Notification Delivery - COMPLETE
 - [x] Implement SendGrid email provider
