@@ -8,6 +8,7 @@ import { AppController } from './app.controller';
 import { HealthController } from './health.controller';
 import { DatabaseModule } from './database/database.module';
 import { RedisModule } from './redis/redis.module';
+import { CacheModule } from './common/cache/cache.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
 import { ConsultantsModule } from './modules/consultants/consultants.module';
@@ -72,6 +73,7 @@ import {
     // Infrastructure
     DatabaseModule,
     RedisModule,
+    CacheModule,
 
     // Domain Modules
     AuthModule,
