@@ -9,6 +9,7 @@ import { HealthController } from './health.controller';
 import { DatabaseModule } from './database/database.module';
 import { RedisModule } from './redis/redis.module';
 import { CacheModule } from './common/cache/cache.module';
+import { VersioningModule } from './common/versioning/versioning.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
 import { ConsultantsModule } from './modules/consultants/consultants.module';
@@ -26,6 +27,7 @@ import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { ThrottlerAlertGuard } from './common/guards/throttler-alert.guard';
+import { VersioningGuard } from './common/versioning/versioning.guard';
 import {
   databaseConfig,
   redisConfig,
@@ -74,6 +76,7 @@ import {
     DatabaseModule,
     RedisModule,
     CacheModule,
+    VersioningModule,
 
     // Domain Modules
     AuthModule,
@@ -101,6 +104,7 @@ import {
     { provide: APP_GUARD, useClass: ThrottlerAlertGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: VersioningGuard },
   ],
 })
 export class AppModule {}

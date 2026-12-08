@@ -202,7 +202,7 @@
 |----|------|--------|-------|
 | P4-1 | Security Headers & CSP | ✅ Done | Custom SecurityHeadersMiddleware with CSP, HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, COOP, CORP, X-Permitted-Cross-Domain-Policies. Helmet configured to disable overlapping headers. |
 | P4-2 | Redis Caching Layer | ✅ Done | CacheModule with CacheService: get/set/getOrSet, mget/mset, pattern invalidation, entity-based invalidation, distributed locks, atomic counters, health checks. Global module registered in AppModule. |
-| P4-3 | API Versioning & Deprecation | ⏳ Pending | URL versioning, deprecation headers, sunset policy documentation |
+| P4-3 | API Versioning & Deprecation | ✅ Done | VersioningModule with VersioningGuard, VersioningMiddleware, decorators (@ApiVersion, @DeprecatedApi, @MinApiVersion, @MaxApiVersion). Multi-source version extraction (header, URL, media type, query). Deprecation headers (Sunset, Deprecation, Link). Global guard registered. |
 | P4-4 | Comprehensive Logging & Audit | ⏳ Pending | Structured logging, correlation IDs, audit trail enhancements, log retention |
 | P4-5 | Performance Monitoring (APM) | ⏳ Pending | Integrate with DataDog/New Relic/Sentry performance, custom metrics |
 | P4-6 | Automated DB Backup Verification | ⏳ Pending | Verify backup integrity, restore testing, alerting on failures |
