@@ -39,6 +39,15 @@
 
 ## 🟡 High Priority Gaps (Should Fix Before Live)
 
+### Phase 0 Launch Blockers (P0-1 to P0-5)
+| ID | Task | Status | Notes |
+|----|------|--------|-------|
+| P0-1 | OAuth E2E Validation | ⬜ Todo | Test Google OAuth flow end-to-end in staging |
+| P0-2 | Payment Webhook Idempotency | ⬜ Todo | Add idempotency keys + duplicate event guards |
+| P0-3 | Worker Health Check | ✅ Done | Added healthcheck to worker service in docker-compose.prod.yml |
+| P0-4 | Global Error Boundary | ⬜ Todo | Wrap Next.js app with Sentry ErrorBoundary |
+| P0-5 | Rate Limit Alerting | ⬜ Todo | Add log-based alerting when @Throttle limits exceeded |
+
 ### 6. Consultant Dashboard
 - [x] `/consultant/dashboard` route with layout
 - [x] Schedule management (availability CRUD, exceptions)
@@ -84,6 +93,8 @@
 | 2026-12-06 | Frontend direct-to-S3 upload | ✅ Done | Progress tracking, checksum verification, fallback mode |
 | 2026-12-06 | Multer configuration | ✅ Done | Configurable file upload with validation |
 | 2026-12-06 | CDN configuration | ✅ Done | CloudFront/Cloudflare signed URLs for downloads |
+| 2026-12-08 | Worker healthcheck (P0-3) | ✅ Done | Worker service healthcheck added to docker-compose.prod.yml + Dockerfile worker stage |
+| 2026-12-08 | Queue TypeScript fixes | ✅ Done | Fixed notification, payment-retry, document processors + added missing service methods |
 
 ---
 
