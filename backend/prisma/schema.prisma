@@ -211,6 +211,7 @@ model User {
   createdAt           DateTime           @default(now()) @map("created_at")
   updatedAt           DateTime           @updatedAt @map("updated_at")
   deletedAt           DateTime?          @map("deleted_at")
+  referredBy          String?            @map("referred_by")
 
   // Relations
   preferences         UserPreferences?
@@ -232,6 +233,9 @@ model User {
   auditLogs           AuditLog[]
   kycRecords          KycRecord[]
   cancelledBy         Appointment[]      @relation("CancelledBy")
+  referrer            User?              @relation("Referrals", fields: [referredBy], references: [id])
+  referrals           User[]             @relation("Referrals")
+  referralCode        ReferralCode?
 
   @@index([email])
   @@index([role])
@@ -758,12 +762,14 @@ model PlatformSetting {
 
 model ReferralCode {
   id         String   @id @default(uuid())
-  userId     String   @map("user_id")
+  userId     String   @unique @map("user_id")
   code       String   @unique
   usageCount Int      @default(0) @map("usage_count")
   maxUses    Int?     @map("max_uses")
   expiresAt  DateTime? @map("expires_at")
   createdAt  DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id])
 
   @@map("referral_codes")
 }

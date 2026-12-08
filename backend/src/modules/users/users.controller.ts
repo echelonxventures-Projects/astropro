@@ -21,6 +21,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import { Public } from '../../common/decorators/public.decorator';
 
 @ApiTags('Users')
 @ApiBearerAuth()
@@ -83,6 +84,35 @@ export class UsersController {
       throw new BadRequestException('file is required');
     }
     return { data: { avatarUrl: null as string | null } };
+  }
+
+  // ============================================
+  // Referral Program
+  // ============================================
+
+  @Get('me/referral')
+  @ApiOperation({ summary: 'Get current user referral code and stats' })
+  async getMyReferralCode(@CurrentUser() user: any) {
+    const referral = await this.usersService.getReferralCode(user.id);
+    return { data: referral };
+  }
+
+  @Post('me/referral/apply')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Apply a referral code during registration' })
+  async applyReferralCode(
+    @CurrentUser() user: any,
+    @Body() body: { code: string },
+  ) {
+    const result = await this.usersService.applyReferralCode(body.code, user.id);
+    return { data: result };
+  }
+
+  @Get('me/referral/stats')
+  @ApiOperation({ summary: 'Get referral statistics for current user' })
+  async getMyReferralStats(@CurrentUser() user: any) {
+    const stats = await this.usersService.getReferralStats(user.id);
+    return { data: stats };
   }
 
   // Admin endpoints

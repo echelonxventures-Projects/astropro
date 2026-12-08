@@ -158,4 +158,164 @@ export class UsersService {
       lastLoginAt: user.lastLoginAt,
     };
   }
+
+  // ============================================
+  // Referral Program
+  // ============================================
+
+  /**
+   * Get or create a referral code for the current user
+   */
+  async getOrCreateReferralCode(userId: string) {
+    let referralCode = await this.prisma.referralCode.findUnique({
+      where: { userId },
+    });
+
+    if (!referralCode) {
+      // Generate a unique referral code
+      const code = this.generateReferralCode(userId);
+      referralCode = await this.prisma.referralCode.create({
+        data: {
+          userId,
+          code,
+          usageCount: 0,
+          maxUses: 100, // Default max uses
+          expiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), // 1 year
+        },
+      });
+    }
+
+    return referralCode;
+  }
+
+  /**
+   * Get referral code details for the current user
+   */
+  async getReferralCode(userId: string) {
+    const referralCode = await this.prisma.referralCode.findUnique({
+      where: { userId },
+      include: {
+        user: {
+          select: { id: true, email: true, firstName: true, lastName: true },
+        },
+      },
+    });
+
+    if (!referralCode) {
+      return this.getOrCreateReferralCode(userId);
+    }
+
+    return referralCode;
+  }
+
+  /**
+   * Generate a unique referral code
+   */
+  private generateReferralCode(userId: string): string {
+    const prefix = 'ASTRO';
+    const randomPart = Math.random().toString(36).substring(2, 8).toUpperCase();
+    return `${prefix}-${randomPart}`;
+  }
+
+  /**
+   * Validate and apply a referral code
+   */
+  async applyReferralCode(code: string, newUserId: string) {
+    const referralCode = await this.prisma.referralCode.findUnique({
+      where: { code },
+      include: { user: { select: { id: true, email: true, firstName: true, lastName: true } } },
+    });
+
+    if (!referralCode) {
+      throw new NotFoundException('Invalid referral code');
+    }
+
+    // Check if code has expired
+    if (referralCode.expiresAt && new Date() > referralCode.expiresAt) {
+      throw new BadRequestException('Referral code has expired');
+    }
+
+    // Check if max uses reached
+    if (referralCode.maxUses && referralCode.usageCount >= referralCode.maxUses) {
+      throw new BadRequestException('Referral code has reached maximum uses');
+    }
+
+    // Check if user is trying to use their own code
+    if (referralCode.userId === newUserId) {
+      throw new BadRequestException('Cannot use your own referral code');
+    }
+
+    // Check if user has already used a referral code
+    const existingReferral = await this.prisma.user.findUnique({
+      where: { id: newUserId },
+      select: { referredBy: true },
+    });
+
+    if (existingReferral?.referredBy) {
+      throw new BadRequestException('You have already used a referral code');
+    }
+
+    // Apply the referral code
+    await this.prisma.$transaction(async (tx) => {
+      // Update the new user with referral info
+      await tx.user.update({
+        where: { id: newUserId },
+        data: { referredBy: referralCode.userId },
+      });
+
+      // Increment usage count
+      await tx.referralCode.update({
+        where: { id: referralCode.id },
+        data: { usageCount: { increment: 1 } },
+      });
+    });
+
+    return {
+      referrer: referralCode.user,
+      message: 'Referral code applied successfully',
+    };
+  }
+
+  /**
+   * Get referral stats for the current user
+   */
+  async getReferralStats(userId: string) {
+    const referralCode = await this.prisma.referralCode.findUnique({
+      where: { userId },
+    });
+
+    if (!referralCode) {
+      return {
+        code: null,
+        usageCount: 0,
+        maxUses: 100,
+        remainingUses: 100,
+        referredUsers: [],
+        totalEarned: 0,
+      };
+    }
+
+    // Get users who used this referral code
+    const referredUsers = await this.prisma.user.findMany({
+      where: { referredBy: userId },
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        createdAt: true,
+        status: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return {
+      code: referralCode.code,
+      usageCount: referralCode.usageCount,
+      maxUses: referralCode.maxUses ?? 100,
+      remainingUses: (referralCode.maxUses ?? 100) - referralCode.usageCount,
+      referredUsers,
+      totalEarned: referredUsers.length * 10, // $10 per referral (placeholder logic)
+    };
+  }
 }

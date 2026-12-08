@@ -57,7 +57,7 @@
 | P3-4 | GDPR Account Deletion | ✅ Done | POST /api/v1/compliance/account-deletion/request + DELETE /api/v1/compliance/account-deletion with confirmation token |
 | P3-5 | KYC Viewer in Admin | ✅ Done | /admin/kyc page with list, filters, view dialog with document images, approve/reject actions with review notes. Backend: list, get, approve, reject, stats endpoints with audit trail. |
 | P3-6 | Consultant Calendar Export (.ics) | ✅ Done | GET /consultants/me/calendar/export endpoint with .ics file download, filters (fromDate, toDate, status), includes appointment details, client info, payment status. Frontend: Export Calendar button on consultant dashboard. |
-| P3-7 | Referral Program | ⏳ Pending | |
+| P3-7 | Referral Program | ✅ Done | Backend: GET /users/me/referral, POST /users/me/referral/apply, GET /users/me/referral/stats endpoints with code generation, validation, application, and stats. Frontend: Display referral code, share link, copy button, referred users list with earnings. Prisma schema updated with ReferralCode relation. |
 | P3-8 | Analytics Event Instrumentation | ⏳ Pending | |
 | P3-9 | Search Indexing Job | ⏳ Pending | |
 
