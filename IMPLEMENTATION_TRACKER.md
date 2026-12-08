@@ -109,6 +109,7 @@
 | 2026-12-08 | Payment Retry Logic (Phase 2 Task 2) | ✅ Done | QueueService integration in PaymentsService webhook handler, PaymentRetryProcessor with exponential backoff |
 | 2026-12-08 | Notification Dispatch Queue (Phase 2 Task 3) | ✅ Done | QueueService integration in NotificationsService, all send methods queue via BullMQ, NotificationProcessor handles delivery |
 | 2026-12-08 | Document Processing Queue (Phase 2 Task 4) | ✅ Done | QueueService integration in DocumentsService, auto-queues virus-scan, thumbnail, OCR on upload/confirmUpload |
+| 2026-12-08 | Consultant Onboarding Polish (Phase 3 Task 1) | ✅ Done | 5-step wizard: Basic Info, Expertise/Pricing, Weekly Availability, Document Upload (domain-specific required docs + S3 presigned upload), Review/Submit with legal agreements. Auto-save draft to localStorage, validation per step. |
 
 ---
 
