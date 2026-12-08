@@ -20,6 +20,7 @@ import { AdminModule } from './modules/admin/admin.module';
 import { WebsocketsModule } from './modules/websockets/websockets.module';
 import { ElasticsearchModule } from './modules/elasticsearch/elasticsearch.module';
 import { QueueModule } from './queue/queue.module';
+import { ComplianceModule } from './modules/compliance/compliance.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { ThrottlerAlertGuard } from './common/guards/throttler-alert.guard';
@@ -84,6 +85,7 @@ import {
     WebsocketsModule,
     ElasticsearchModule,
     QueueModule,
+    ComplianceModule,
     // Provides JwtService globally so the global JwtAuthGuard can resolve it
     // in every module's context (the guard is instantiated per-module).
     JwtGlobalModule,
