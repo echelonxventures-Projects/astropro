@@ -1,0 +1,185 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Queue, Worker, Job } from 'bullmq';
+import { InjectQueue } from '@nestjs/bullmq';
+import { ConfigService } from '@nestjs/config';
+
+export type QueueName = 'appointment-reminders' | 'payment-retry' | 'notifications' | 'document-processing';
+
+export interface AppointmentReminderJob {
+  appointmentId: string;
+  type: '24h' | '1h';
+  userId: string;
+  consultantId: string;
+  scheduledAt: string;
+  meetingUrl?: string;
+}
+
+export interface PaymentRetryJob {
+  paymentId: string;
+  attempt: number;
+  maxAttempts: number;
+}
+
+export interface NotificationJob {
+  userId: string;
+  type: string;
+  title: string;
+  body: string;
+  data?: Record<string, any>;
+  channels: ('email' | 'push' | 'sms')[];
+  priority?: 'low' | 'normal' | 'high';
+}
+
+export interface DocumentProcessingJob {
+  documentId: string;
+  action: 'encrypt' | 'decrypt' | 'generate-thumbnail' | 'ocr' | 'virus-scan';
+  filePath: string;
+  mimeType: string;
+}
+
+@Injectable()
+export class QueueService {
+  private readonly logger = new Logger(QueueService.name);
+
+  constructor(
+    @InjectQueue('appointment-reminders') private appointmentRemindersQueue: Queue,
+    @InjectQueue('payment-retry') private paymentRetryQueue: Queue,
+    @InjectQueue('notifications') private notificationsQueue: Queue,
+    @InjectQueue('document-processing') private documentProcessingQueue: Queue,
+    private configService: ConfigService,
+  ) {}
+
+  async addAppointmentReminder(
+    job: AppointmentReminderJob,
+    delay: number,
+  ): Promise<void> {
+    await this.appointmentRemindersQueue.add('send-reminder', job, {
+      delay,
+      jobId: `reminder-${job.appointmentId}-${job.type}`,
+    });
+    this.logger.log(`Scheduled ${job.type} reminder for appointment ${job.appointmentId} in ${delay}ms`);
+  }
+
+  async addPaymentRetry(job: PaymentRetryJob, delay: number): Promise<void> {
+    await this.paymentRetryQueue.add('retry-payment', job, {
+      delay,
+      jobId: `payment-retry-${job.paymentId}-${job.attempt}`,
+    });
+    this.logger.log(`Scheduled payment retry ${job.attempt}/${job.maxAttempts} for payment ${job.paymentId} in ${delay}ms`);
+  }
+
+  async addNotification(job: NotificationJob, delay = 0): Promise<void> {
+    await this.notificationsQueue.add('send-notification', job, {
+      delay,
+      priority: job.priority === 'high' ? 10 : job.priority === 'low' ? 1 : 5,
+    });
+    this.logger.log(`Queued notification for user ${job.userId} (${job.type})`);
+  }
+
+  async addDocumentProcessing(job: DocumentProcessingJob, delay = 0): Promise<void> {
+    await this.documentProcessingQueue.add('process-document', job, {
+      delay,
+    });
+    this.logger.log(`Queued document processing for ${job.documentId} (${job.action})`);
+  }
+
+  async scheduleAppointmentReminders(
+    appointmentId: string,
+    userId: string,
+    consultantId: string,
+    scheduledAt: Date,
+    meetingUrl?: string,
+  ): Promise<void> {
+    const now = new Date();
+    const scheduledTime = new Date(scheduledAt).getTime();
+    const twentyFourHours = 24 * 60 * 60 * 1000;
+    const oneHour = 60 * 60 * 1000;
+
+    // 24-hour reminder
+    const delay24h = scheduledTime - now.getTime() - twentyFourHours;
+    if (delay24h > 0) {
+      await this.addAppointmentReminder(
+        {
+          appointmentId,
+          type: '24h',
+          userId,
+          consultantId,
+          scheduledAt: scheduledAt.toISOString(),
+          meetingUrl,
+        },
+        delay24h,
+      );
+    }
+
+    // 1-hour reminder
+    const delay1h = scheduledTime - now.getTime() - oneHour;
+    if (delay1h > 0) {
+      await this.addAppointmentReminder(
+        {
+          appointmentId,
+          type: '1h',
+          userId,
+          consultantId,
+          scheduledAt: scheduledAt.toISOString(),
+          meetingUrl,
+        },
+        delay1h,
+      );
+    }
+  }
+
+  async cancelAppointmentReminders(appointmentId: string): Promise<void> {
+    await this.appointmentRemindersQueue.remove(`reminder-${appointmentId}-24h`);
+    await this.appointmentRemindersQueue.remove(`reminder-${appointmentId}-1h`);
+    this.logger.log(`Cancelled reminders for appointment ${appointmentId}`);
+  }
+
+  async rescheduleAppointmentReminders(
+    appointmentId: string,
+    userId: string,
+    consultantId: string,
+    newScheduledAt: Date,
+    meetingUrl?: string,
+  ): Promise<void> {
+    await this.cancelAppointmentReminders(appointmentId);
+    await this.scheduleAppointmentReminders(appointmentId, userId, consultantId, newScheduledAt, meetingUrl);
+  }
+
+  getQueue(name: QueueName): Queue {
+    switch (name) {
+      case 'appointment-reminders':
+        return this.appointmentRemindersQueue;
+      case 'payment-retry':
+        return this.paymentRetryQueue;
+      case 'notifications':
+        return this.notificationsQueue;
+      case 'document-processing':
+        return this.documentProcessingQueue;
+    }
+  }
+
+  async getQueueStats(name: QueueName) {
+    const queue = this.getQueue(name);
+    const [waiting, active, completed, failed, delayed] = await Promise.all([
+      queue.getWaiting(),
+      queue.getActive(),
+      queue.getCompleted(),
+      queue.getFailed(),
+      queue.getDelayed(),
+    ]);
+    return { waiting: waiting.length, active: active.length, completed: completed.length, failed: failed.length, delayed: delayed.length };
+  }
+
+  async pauseQueue(name: QueueName): Promise<void> {
+    await this.getQueue(name).pause();
+  }
+
+  async resumeQueue(name: QueueName): Promise<void> {
+    await this.getQueue(name).resume();
+  }
+
+  async cleanQueue(name: QueueName, grace = 86400000): Promise<void> {
+    await this.getQueue(name).clean(grace, 100, 'completed');
+    await this.getQueue(name).clean(grace, 100, 'failed');
+  }
+}

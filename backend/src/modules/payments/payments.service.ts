@@ -411,6 +411,22 @@ export class PaymentsService {
     ]);
     return { items, total, page, limit, pages: Math.ceil(total / limit) };
   }
+
+  /** Find a payment by ID (used by queue processors). */
+  async findById(paymentId: string) {
+    return this.prisma.payment.findUnique({ where: { id: paymentId } });
+  }
+
+  /** Update payment status with optional gateway response (used by queue processors). */
+  async updateStatus(paymentId: string, status: PaymentStatus, data?: { gatewayResponse?: any }) {
+    return this.prisma.payment.update({
+      where: { id: paymentId },
+      data: {
+        status,
+        ...(data?.gatewayResponse && { metadata: { gatewayResponse: data.gatewayResponse } as any }),
+      },
+    });
+  }
 }
 
 function flatMetadata(meta?: Record<string, unknown>): Record<string, string> {

@@ -40,16 +40,17 @@
 ## 🟡 High Priority Gaps (Should Fix Before Live)
 
 ### 6. Consultant Dashboard
-- [ ] `/consultant/dashboard` route with layout
-- [ ] Schedule management (availability CRUD, exceptions)
-- [ ] Earnings overview + payout requests
-- [ ] Reviews management
-- [ ] Appointment management (upcoming/past)
+- [x] `/consultant/dashboard` route with layout
+- [x] Schedule management (availability CRUD, exceptions)
+- [x] Earnings overview + payout requests
+- [x] Reviews management
+- [x] Appointment management (upcoming/past)
 
 ### 7. Appointment Video/Meeting Integration
-- [ ] Meeting URL generation (Zoom/Teams API or WebRTC)
-- [ ] Join meeting button in appointment detail
-- [ ] Consultant meeting start/end controls
+- [x] Meeting URL generation (Daily.co API)
+- [x] Join meeting page at `/meeting/[meetingId]`
+- [x] Media controls (audio/video toggle, connection quality)
+- [x] Host/participant URL separation
 
 ### 8. Background Jobs (BullMQ)
 - [ ] Appointment reminder jobs (24h, 1h before)

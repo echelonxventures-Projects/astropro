@@ -12,6 +12,22 @@ import {
 import { SendNotificationDto, ListNotificationsQueryDto } from './dto/notification.dto';
 import { TemplateService, TemplateData } from './templates/template.service';
 
+export interface CreateNotificationDto {
+  userId: string;
+  type: string;
+  title: string;
+  body: string;
+  data?: Record<string, unknown>;
+  channels: ('email' | 'push' | 'sms')[];
+  isRead: boolean;
+}
+
+export interface DeliveryResult {
+  channel: string;
+  ok: boolean;
+  error?: string;
+}
+
 /**
  * Notification dispatch.
  *
@@ -79,6 +95,53 @@ export class NotificationsService {
       data: result.ok
         ? { status: NotificationStatus.SENT, sentAt: new Date() }
         : { status: NotificationStatus.FAILED, errorMessage: result.error },
+    });
+  }
+
+  /**
+   * Create a notification record for queue processor.
+   * Used by NotificationProcessor to persist before sending.
+   */
+  async create(dto: CreateNotificationDto) {
+    const user = await this.prisma.user.findUnique({ where: { id: dto.userId } });
+    if (!user) throw new NotFoundException('User not found');
+
+    // Determine primary channel for the notification record
+    const primaryChannel = dto.channels[0]
+      ? (dto.channels[0].toUpperCase() as NotificationChannel)
+      : NotificationChannel.IN_APP;
+
+    const notification = await this.prisma.notification.create({
+      data: {
+        userId: dto.userId,
+        type: dto.type,
+        title: dto.title,
+        message: dto.body,
+        channel: primaryChannel,
+        priority: NotificationPriority.NORMAL,
+        status: NotificationStatus.PENDING,
+        metadata: (dto.data ?? {}) as Prisma.InputJsonValue,
+        readAt: dto.isRead ? new Date() : null,
+      },
+    });
+
+    return notification;
+  }
+
+  /**
+   * Update notification with delivery status from queue processor.
+   * Stores per-channel delivery results in metadata.
+   */
+  async updateDeliveryStatus(notificationId: string, results: DeliveryResult[]) {
+    return this.prisma.notification.update({
+      where: { id: notificationId },
+      data: {
+        status: results.some(r => r.ok) ? NotificationStatus.SENT : NotificationStatus.FAILED,
+        sentAt: results.some(r => r.ok) ? new Date() : null,
+        metadata: {
+          deliveryResults: results,
+        } as unknown as Prisma.InputJsonValue,
+      },
     });
   }
 

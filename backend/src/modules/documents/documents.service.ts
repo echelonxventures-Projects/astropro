@@ -513,4 +513,40 @@ export class DocumentsService {
       },
     });
   }
+
+  /**
+   * Update document processing status.
+   * Adds processing metadata to the document record.
+   */
+  async updateProcessingStatus(
+    documentId: string,
+    action: string,
+    status: 'completed' | 'failed',
+    error?: string,
+  ) {
+    return this.prisma.document.update({
+      where: { id: documentId },
+      data: {
+        metadata: {
+          processing: {
+            action,
+            status,
+            error,
+            processedAt: new Date().toISOString(),
+          },
+        } as Prisma.InputJsonValue,
+      },
+    });
+  }
+
+  /**
+   * Update document with arbitrary fields.
+   * Used by queue processors for status updates.
+   */
+  async update(documentId: string, data: Record<string, any>) {
+    return this.prisma.document.update({
+      where: { id: documentId },
+      data: data as Prisma.DocumentUpdateInput,
+    });
+  }
 }

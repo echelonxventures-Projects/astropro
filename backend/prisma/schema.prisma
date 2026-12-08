@@ -564,6 +564,7 @@ model Document {
   version         Int            @default(1)
   isLatest        Boolean        @default(true) @map("is_latest")
   status          DocumentStatus @default(ACTIVE)
+  metadata        Json           @default("{}")
   createdAt       DateTime       @default(now()) @map("created_at")
   updatedAt       DateTime       @updatedAt @map("updated_at")
 

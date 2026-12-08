@@ -32,7 +32,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY prisma/schema.prisma ./prisma/schema.prisma
 COPY prisma/migrations ./prisma/migrations
 
-# Production stage
+# Production stage (API server)
 FROM node:22-alpine AS production
 
 WORKDIR /app
@@ -60,5 +60,33 @@ EXPOSE 3001
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
   CMD wget --no-verbose --tries=1 --spider http://localhost:3001/api/v1/health/ready || exit 1
+
+CMD ["node", "dist/main.js"]
+
+# Worker stage (background job processor)
+FROM node:22-alpine AS worker
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+
+# Create non-root user
+RUN addgroup -g 1001 -S nodejs && \
+    adduser -S nestjs -u 1001
+
+# Copy built application
+COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist
+COPY --from=builder --chown=nestjs:nodejs /app/node_modules ./node_modules
+COPY --from=builder --chown=nestjs:nodejs /app/package.json ./
+COPY --from=builder --chown=nestjs:nodejs /app/prisma ./prisma
+
+# Local document upload fallback directory
+RUN mkdir -p /app/uploads && chown nestjs:nodejs /app/uploads
+
+USER nestjs
+
+# Worker healthcheck - checks if the process is running and can connect to Redis
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
+  CMD node -e "require('./dist/queue/queue.module.js').QueueModule" && wget --no-verbose --tries=1 --spider http://localhost:3001/api/v1/health/ready || exit 1
 
 CMD ["node", "dist/main.js"]
