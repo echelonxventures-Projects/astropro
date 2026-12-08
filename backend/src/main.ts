@@ -11,6 +11,7 @@ import { GlobalExceptionFilter } from './common/filters/global-exception.filter'
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { TimeoutInterceptor } from './common/interceptors/timeout.interceptor';
+import { SecurityHeadersMiddleware } from './common/middleware/security-headers.middleware';
 
 /**
  * Initialise Sentry only when SENTRY_DSN is configured.
@@ -47,8 +48,26 @@ async function bootstrap() {
   initSentry(configService.get<string>('sentry.dsn', ''), nodeEnv ?? 'development');
 
   // Security
-  app.use(helmet());
+  app.use(helmet({
+    contentSecurityPolicy: false, // We handle CSP in our custom middleware
+    crossOriginEmbedderPolicy: false, // We handle COEP in our custom middleware
+    crossOriginOpenerPolicy: false, // We handle COOP in our custom middleware
+    crossOriginResourcePolicy: false, // We handle CORP in our custom middleware
+    dnsPrefetchControl: true,
+    frameguard: false, // We handle X-Frame-Options in our custom middleware
+    hidePoweredBy: true,
+    hsts: false, // We handle HSTS in our custom middleware
+    ieNoOpen: true,
+    noSniff: false, // We handle X-Content-Type-Options in our custom middleware
+    originAgentCluster: true,
+    permittedCrossDomainPolicies: false, // We handle this in our custom middleware
+    referrerPolicy: false, // We handle Referrer-Policy in our custom middleware
+    xssFilter: true,
+  }));
   app.use(cookieParser());
+
+  // Custom Security Headers (CSP, HSTS, X-Frame-Options, etc.)
+  app.use(app.get(SecurityHeadersMiddleware));
 
   // Request ID: echo or generate X-Request-ID for tracing/log correlation.
   app.use((req: any, res: any, next: () => void) => {

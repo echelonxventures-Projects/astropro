@@ -194,3 +194,18 @@
 - [x] Multer configuration for direct uploads
 - [x] CDN configuration (CloudFront/Cloudflare)
 - [x] Frontend: Direct-to-S3 upload with progress
+
+---
+## 🟢 Phase 4: Post-Launch / Nice-to-Have
+
+| ID | Task | Status | Notes |
+|----|------|--------|-------|
+| P4-1 | Security Headers & CSP | ✅ Done | Custom SecurityHeadersMiddleware with CSP, HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, COOP, CORP, X-Permitted-Cross-Domain-Policies. Helmet configured to disable overlapping headers. |
+| P4-2 | Redis Caching Layer | ⏳ Pending | Cache common queries (consultants, appointments, settings) with TTL and invalidation |
+| P4-3 | API Versioning & Deprecation | ⏳ Pending | URL versioning, deprecation headers, sunset policy documentation |
+| P4-4 | Comprehensive Logging & Audit | ⏳ Pending | Structured logging, correlation IDs, audit trail enhancements, log retention |
+| P4-5 | Performance Monitoring (APM) | ⏳ Pending | Integrate with DataDog/New Relic/Sentry performance, custom metrics |
+| P4-6 | Automated DB Backup Verification | ⏳ Pending | Verify backup integrity, restore testing, alerting on failures |
+| P4-7 | Disaster Recovery Runbook | ⏳ Pending | RTO/RPO targets, failover procedures, runbook documentation |
+| P4-8 | Load Testing & Capacity Planning | ⏳ Pending | k6/Locust scripts, baseline benchmarks, auto-scaling thresholds |
+| P4-9 | Accessibility (a11y) Audit | ⏳ Pending | WCAG 2.1 AA compliance, screen reader testing, keyboard navigation |
