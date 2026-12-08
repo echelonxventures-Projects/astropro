@@ -123,6 +123,44 @@ describe('App (e2e)', () => {
     addDocumentProcessing: jest.fn().mockResolvedValue({}),
   };
 
+  // Mock QueueModule providers that have dependencies
+  const mockNotificationsServiceForQueue = {
+    create: jest.fn().mockResolvedValue({}),
+    sendTemplatedEmail: jest.fn().mockResolvedValue(undefined),
+    sendTemplatedSms: jest.fn().mockResolvedValue(undefined),
+    sendTemplatedMultiChannel: jest.fn().mockResolvedValue({}),
+    send: jest.fn().mockResolvedValue({}),
+    updateDeliveryStatus: jest.fn().mockResolvedValue({}),
+    listUserNotifications: jest.fn().mockResolvedValue({ items: [], total: 0, unread: 0, page: 1, limit: 20, pages: 0 }),
+    markRead: jest.fn().mockResolvedValue({}),
+    markAllRead: jest.fn().mockResolvedValue({ markedRead: 0 }),
+    availableChannels: [],
+  };
+
+  const mockPaymentsServiceForQueue = {
+    createPaymentIntent: jest.fn().mockResolvedValue({ id: 'test-payment' }),
+    confirmPayment: jest.fn().mockResolvedValue({}),
+    refundPayment: jest.fn().mockResolvedValue({}),
+    getUserPayments: jest.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 20, pages: 0 }),
+    getAllPayments: jest.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 20, pages: 0 }),
+    findById: jest.fn().mockResolvedValue(null),
+    updateStatus: jest.fn().mockResolvedValue({}),
+    handleWebhook: jest.fn().mockResolvedValue({ processed: true }),
+  };
+
+  const mockDocumentsServiceForQueue = {
+    uploadDocument: jest.fn().mockResolvedValue({ id: 'test-doc' }),
+    getPresignedUploadUrl: jest.fn().mockResolvedValue({ url: 'http://test', fields: {}, storageKey: 'test', documentId: 'test' }),
+    confirmUpload: jest.fn().mockResolvedValue({}),
+    downloadDocument: jest.fn().mockResolvedValue({ document: {}, buffer: Buffer.from('') }),
+    shareDocument: jest.fn().mockResolvedValue({}),
+    listUserDocuments: jest.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 20, pages: 0 }),
+    deleteDocument: jest.fn().mockResolvedValue({ deleted: true }),
+    getCdnDownloadUrl: jest.fn().mockResolvedValue(null),
+    updateProcessingStatus: jest.fn().mockResolvedValue({}),
+    update: jest.fn().mockResolvedValue({}),
+  };
+
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -157,6 +195,14 @@ describe('App (e2e)', () => {
         get: jest.fn().mockResolvedValue({ totalHits: 0, timeToExpire: 0 }),
         reset: jest.fn().mockResolvedValue(undefined),
       })
+      // Override QueueModule dependencies - these are needed because QueueModule is imported
+      // and its providers (processors) depend on these services
+      .overrideProvider(NotificationsService)
+      .useValue(mockNotificationsServiceForQueue)
+      .overrideProvider(PaymentsService)
+      .useValue(mockPaymentsServiceForQueue)
+      .overrideProvider(DocumentsService)
+      .useValue(mockDocumentsServiceForQueue)
       .overrideProvider(Reflector)
       .useValue(new Reflector())
       .useMocker((token) => {

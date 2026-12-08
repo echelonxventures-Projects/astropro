@@ -68,11 +68,11 @@
 - [ ] Document processing queue
 
 ### 9. Admin Dashboard Enhancements
-- [ ] User management (ban/suspend/impersonate)
-- [ ] Payment/refund management
-- [ ] Platform settings UI
-- [ ] Revenue analytics charts
-- [ ] Consultant payout management
+- [x] User management (ban/suspend/impersonate)
+- [x] Payment/refund management
+- [x] Platform settings UI
+- [x] Revenue analytics charts
+- [x] Consultant payout management
 
 ---
 
@@ -99,6 +99,12 @@
 | 2026-12-08 | OAuth E2E Validation (P0-1) | ✅ Done | Added e2e tests for Google OAuth endpoints (redirect, callback, link) |
 | 2026-12-08 | Global Error Boundary (P0-4) | ✅ Done | Sentry ErrorBoundary + instrumentation.ts + client/server/edge configs added |
 | 2026-12-08 | Rate Limit Alerting (P0-5) | ✅ Done | ThrottlerAlertGuard with Slack/PagerDuty/console alerting |
+| 2026-12-08 | Admin User Management (Phase 1 Task 1) | ✅ Done | List, get, ban/suspend/activate, impersonate, soft delete with audit trail |
+| 2026-12-08 | Admin Payment/Refund Management (Phase 1 Task 2) | ✅ Done | List payments, get payment details, admin refunds, revenue trend, gateway stats |
+| 2026-12-08 | E2E tests fixed for QueueModule dependencies | ✅ Done | Added mocks for NotificationsService, PaymentsService, DocumentsService for QueueModule |
+| 2026-12-08 | Admin Platform Settings UI (Phase 1 Task 3) | ✅ Done | CRUD for platform settings, feature flags, payment/email/SMS configs, bulk operations, defaults init |
+| 2026-12-08 | Admin Revenue Analytics Charts (Phase 1 Task 4) | ✅ Done | Revenue by domain, type, top consultants, period comparison, metrics, monthly trend |
+| 2026-12-08 | Admin Consultant Payout Management (Phase 1 Task 5) | ✅ Done | List payouts, process/complete/cancel, initiate manual, stats, available earnings |
 
 ---
 
