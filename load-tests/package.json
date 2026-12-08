@@ -1,0 +1,27 @@
+{
+  "name": "@astropro/load-tests",
+  "version": "1.0.0",
+  "description": "k6 Load Testing Suite for AstroPro Platform",
+  "private": true,
+  "scripts": {
+    "test:smoke": "k6 run --env BASE_URL=https://api.astropro.com main.test.js",
+    "test:load": "k6 run --env BASE_URL=https://api.astropro.com --env STRESS_TEST=true main.test.js",
+    "test:auth": "k6 run --env BASE_URL=https://api.astropro.com auth.test.js",
+    "test:auth:load": "k6 run --env BASE_URL=https://api.astropro.com --env STRESS_TEST=true auth.test.js",
+    "test:appointments": "k6 run --env BASE_URL=https://api.astropro.com appointments.test.js",
+    "test:appointments:load": "k6 run --env BASE_URL=https://api.astropro.com --env STRESS_TEST=true appointments.test.js",
+    "test:consultants": "k6 run --env BASE_URL=https://api.astropro.com consultants.test.js",
+    "test:consultants:load": "k6 run --env BASE_URL=https://api.astropro.com --env STRESS_TEST=true consultants.test.js",
+    "test:payments": "k6 run --env BASE_URL=https://api.astropro.com payments.test.js",
+    "test:payments:load": "k6 run --env BASE_URL=https://api.astropro.com --env STRESS_TEST=true payments.test.js",
+    "test:soak": "k6 run --env BASE_URL=https://api.astropro.com --env STRESS_TEST=true --duration 1h main.test.js",
+    "validate": "k6 validate *.test.js"
+  },
+  "devDependencies": {},
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "k6": {
+    "version": "0.47.0"
+  }
+}
