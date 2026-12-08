@@ -11,6 +11,7 @@ import { RedisModule } from './redis/redis.module';
 import { CacheModule } from './common/cache/cache.module';
 import { VersioningModule } from './common/versioning/versioning.module';
 import { LoggingModule } from './common/logging/logging.module';
+import { MonitoringModule } from './common/monitoring/monitoring.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
 import { ConsultantsModule } from './modules/consultants/consultants.module';
@@ -79,6 +80,7 @@ import {
     CacheModule,
     VersioningModule,
     LoggingModule,
+    MonitoringModule,
 
     // Domain Modules
     AuthModule,

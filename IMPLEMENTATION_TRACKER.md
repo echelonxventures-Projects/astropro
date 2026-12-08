@@ -204,7 +204,7 @@
 | P4-2 | Redis Caching Layer | ✅ Done | CacheModule with CacheService: get/set/getOrSet, mget/mset, pattern invalidation, entity-based invalidation, distributed locks, atomic counters, health checks. Global module registered in AppModule. |
 | P4-3 | API Versioning & Deprecation | ✅ Done | VersioningModule with VersioningGuard, VersioningMiddleware, decorators (@ApiVersion, @DeprecatedApi, @MinApiVersion, @MaxApiVersion). Multi-source version extraction (header, URL, media type, query). Deprecation headers (Sunset, Deprecation, Link). Global guard registered. |
 | P4-4 | Comprehensive Logging & Audit | ✅ Done | LoggingModule with AppLoggerService: structured JSON logging, correlation IDs, audit trail (logAudit), security events (logSecurity), business events (logBusiness), performance metrics (logPerformance), HTTP request logging, child loggers. Global module registered. |
-| P4-5 | Performance Monitoring (APM) | ⏳ Pending | Integrate with DataDog/New Relic/Sentry performance, custom metrics |
+| P4-5 | Performance Monitoring (APM) | ✅ Done | MonitoringModule with ApmService: multi-provider support (Datadog, New Relic, Sentry, custom), distributed tracing (startSpan/endSpan), metrics collection (timing, counters, gauges, histograms), automatic span export, buffered metrics flush, health checks. Global module registered. |
 | P4-6 | Automated DB Backup Verification | ⏳ Pending | Verify backup integrity, restore testing, alerting on failures |
 | P4-7 | Disaster Recovery Runbook | ⏳ Pending | RTO/RPO targets, failover procedures, runbook documentation |
 | P4-8 | Load Testing & Capacity Planning | ⏳ Pending | k6/Locust scripts, baseline benchmarks, auto-scaling thresholds |
