@@ -1,0 +1,23 @@
+{
+  "name": "@astropro/accessibility-tests",
+  "version": "1.0.0",
+  "description": "WCAG 2.1 AA Accessibility Audit Suite for AstroPro",
+  "private": true,
+  "scripts": {
+    "test": "playwright test a11y-audit.test.js",
+    "test:headed": "playwright test a11y-audit.test.js --headed",
+    "test:debug": "playwright test a11y-audit.test.js --debug",
+    "test:ci": "playwright test a11y-audit.test.js --reporter=line",
+    "report": "playwright show-report accessibility/reports",
+    "validate": "node -e \"require('./audit.config.js')\" && echo 'Config valid'"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.8.0",
+    "@playwright/test": "^1.42.0",
+    "axe-core": "^4.8.0",
+    "playwright": "^1.42.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
