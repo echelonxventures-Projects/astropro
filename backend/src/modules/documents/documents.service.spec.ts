@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { BadRequestException } from '@nestjs/common';
 import { DocumentsService, UploadedFileData } from './documents.service';
 import { PrismaService } from '../../database/prisma.service';
+import { QueueService } from '../../queue/queue.service';
 import { DocumentStatus } from '@prisma/client';
 import { mkdtemp, rm } from 'fs/promises';
 import { existsSync } from 'fs';
@@ -28,6 +29,10 @@ const mockPrisma: {
   $transaction: jest.fn(),
 };
 
+const mockQueueService = {
+  addDocumentProcessing: jest.fn().mockResolvedValue(undefined),
+};
+
 const file = (overrides: Partial<UploadedFileData> = {}): UploadedFileData => ({
   originalname: 'consent.pdf',
   mimetype: 'application/pdf',
@@ -48,6 +53,7 @@ describe('DocumentsService', () => {
       providers: [
         DocumentsService,
         { provide: PrismaService, useValue: mockPrisma },
+        { provide: QueueService, useValue: mockQueueService },
         {
           provide: ConfigService,
           useValue: {

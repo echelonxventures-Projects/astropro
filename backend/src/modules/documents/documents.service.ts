@@ -10,6 +10,7 @@ import { join } from 'path';
 import { ShareDocumentDto, ListDocumentsQueryDto } from './dto/document.dto';
 import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { createPresignedPost, PresignedPost } from '@aws-sdk/s3-presigned-post';
+import { QueueService } from '../../queue/queue.service';
 
 /** Shape of the file object produced by FileInterceptor (multer). */
 export interface UploadedFileData {
@@ -36,6 +37,7 @@ export class DocumentsService {
   constructor(
     private prisma: PrismaService,
     private config: ConfigService,
+    private queueService: QueueService,
   ) {}
 
   private get s3Enabled(): boolean {
@@ -121,7 +123,7 @@ export class DocumentsService {
     const encryptionKeyId = this.s3Enabled ? 's3:sse' : this.encryptionKey ? 'aes-256-gcm' : 'none';
     await this.putObject(storageKey, buffer);
 
-    return this.prisma.document.create({
+    const document = await this.prisma.document.create({
       data: {
         ownerId,
         appointmentId: meta.appointmentId,
@@ -135,6 +137,47 @@ export class DocumentsService {
         status: DocumentStatus.ACTIVE,
       },
     });
+
+    // Queue document processing jobs
+    await this.queueDocumentProcessing(document.id, file.mimetype, storageKey);
+
+    return document;
+  }
+
+  /**
+   * Queue document processing jobs for a newly uploaded document.
+   * Adds jobs for thumbnail generation, virus scan, and OCR based on mime type.
+   */
+  private async queueDocumentProcessing(documentId: string, mimeType: string, storageKey: string): Promise<void> {
+    // Always queue virus scan
+    await this.queueService.addDocumentProcessing({
+      documentId,
+      action: 'virus-scan',
+      filePath: storageKey,
+      mimeType,
+    });
+
+    // Queue thumbnail generation for images and PDFs
+    if (mimeType.startsWith('image/') || mimeType === 'application/pdf') {
+      await this.queueService.addDocumentProcessing({
+        documentId,
+        action: 'generate-thumbnail',
+        filePath: storageKey,
+        mimeType,
+      });
+    }
+
+    // Queue OCR for PDFs and images
+    if (mimeType === 'application/pdf' || mimeType === 'image/png' || mimeType === 'image/jpeg') {
+      await this.queueService.addDocumentProcessing({
+        documentId,
+        action: 'ocr',
+        filePath: storageKey,
+        mimeType,
+      });
+    }
+
+    this.logger.log(`Queued document processing jobs for ${documentId} (${mimeType})`);
   }
 
   /**
@@ -232,13 +275,18 @@ export class DocumentsService {
     });
     if (!doc) throw new NotFoundException('Document not found');
 
-    return this.prisma.document.update({
+    const updated = await this.prisma.document.update({
       where: { id: documentId },
       data: {
         sizeBytes: BigInt(options.size),
         checksum: options.checksum,
       },
     });
+
+    // Queue document processing jobs after confirmation
+    await this.queueDocumentProcessing(documentId, doc.mimeType, doc.storageKey);
+
+    return updated;
   }
 
   /**

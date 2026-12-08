@@ -65,7 +65,7 @@
 - [x] Appointment reminder jobs (24h, 1h before)
 - [x] Payment retry logic (failed payments)
 - [x] Notification dispatch queue
-- [ ] Document processing queue
+- [x] Document processing queue
 
 ### 9. Admin Dashboard Enhancements
 - [x] User management (ban/suspend/impersonate)
@@ -108,6 +108,7 @@
 | 2026-12-08 | Appointment Reminder Jobs (Phase 2 Task 1) | ✅ Done | QueueService integration in AppointmentsService for create/cancel/reschedule |
 | 2026-12-08 | Payment Retry Logic (Phase 2 Task 2) | ✅ Done | QueueService integration in PaymentsService webhook handler, PaymentRetryProcessor with exponential backoff |
 | 2026-12-08 | Notification Dispatch Queue (Phase 2 Task 3) | ✅ Done | QueueService integration in NotificationsService, all send methods queue via BullMQ, NotificationProcessor handles delivery |
+| 2026-12-08 | Document Processing Queue (Phase 2 Task 4) | ✅ Done | QueueService integration in DocumentsService, auto-queues virus-scan, thumbnail, OCR on upload/confirmUpload |
 
 ---
 
