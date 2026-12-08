@@ -596,4 +596,112 @@ export class ConsultantsService {
 
     return payout;
   }
+
+  /**
+   * Generate iCalendar (.ics) export for consultant appointments
+   */
+  async exportCalendar(consultantId: string, params: { fromDate?: string; toDate?: string; status?: string } = {}) {
+    const consultant = await this.prisma.consultant.findUnique({
+      where: { id: consultantId },
+      include: { user: { select: { firstName: true, lastName: true, email: true, timezone: true } } },
+    });
+
+    if (!consultant) {
+      throw new NotFoundException('Consultant not found');
+    }
+
+    const { fromDate, toDate, status } = params;
+    const where: any = { consultantId };
+
+    if (status) where.status = status;
+    if (fromDate || toDate) {
+      where.scheduledAt = {};
+      if (fromDate) where.scheduledAt.gte = new Date(fromDate);
+      if (toDate) where.scheduledAt.lte = new Date(toDate);
+    }
+
+    const appointments = await this.prisma.appointment.findMany({
+      where,
+      orderBy: { scheduledAt: 'asc' },
+      include: {
+        user: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            timezone: true,
+          },
+        },
+        payments: {
+          where: { status: { not: 'REFUNDED' } },
+          select: { status: true, amount: true, currency: true },
+        },
+      },
+    });
+
+    const consultantName = `${consultant.user.firstName} ${consultant.user.lastName}`;
+    const consultantEmail = consultant.user.email;
+    const consultantTimezone = consultant.user.timezone || 'UTC';
+
+    // Generate iCalendar content
+    const icsLines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//AstroPro//Consultant Calendar//EN',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+      `X-WR-CALNAME:${consultantName} - Consulting Schedule`,
+      `X-WR-TIMEZONE:${consultantTimezone}`,
+      '',
+    ];
+
+    for (const appt of appointments) {
+      const start = new Date(appt.scheduledAt);
+      const end = new Date(start.getTime() + appt.durationMinutes * 60000);
+
+      const formatDate = (date: Date) => {
+        return date.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+      };
+
+      const payment = appt.payments?.[0];
+      const paymentStatus = payment ? payment.status : 'N/A';
+      const amount = payment ? `${Number(payment.amount).toFixed(2)} ${payment.currency}` : 'N/A';
+
+      const description = [
+        `Client: ${appt.user.firstName} ${appt.user.lastName} (${appt.user.email})`,
+        `Domain: ${appt.domain}`,
+        `Duration: ${appt.durationMinutes} minutes`,
+        `Status: ${appt.status}`,
+        `Payment: ${paymentStatus} - ${amount}`,
+        appt.notes ? `Notes: ${appt.notes}` : '',
+        `Booking Reference: ${appt.bookingReference}`,
+      ].filter(Boolean).join('\\n');
+
+      const location = appt.meetingUrl || 'Online Consultation';
+
+      icsLines.push(
+        'BEGIN:VEVENT',
+        `UID:appointment-${appt.id}@astropro.com`,
+        `DTSTAMP:${formatDate(new Date())}`,
+        `DTSTART:${formatDate(start)}`,
+        `DTEND:${formatDate(end)}`,
+        `SUMMARY:${appt.domain} Consultation with ${appt.user.firstName} ${appt.user.lastName}`,
+        `DESCRIPTION:${description}`,
+        `LOCATION:${location}`,
+        `STATUS:${appt.status === 'CANCELLED' ? 'CANCELLED' : 'CONFIRMED'}`,
+        `CATEGORIES:${appt.domain},CONSULTING`,
+        `END:VEVENT`,
+        ''
+      );
+    }
+
+    icsLines.push('END:VCALENDAR');
+
+    return {
+      content: icsLines.join('\r\n'),
+      filename: `${consultantName.replace(/\s+/g, '-')}-calendar-${new Date().toISOString().split('T')[0]}.ics`,
+      appointmentCount: appointments.length,
+    };
+  }
 }

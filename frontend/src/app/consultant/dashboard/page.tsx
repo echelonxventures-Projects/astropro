@@ -23,6 +23,7 @@ import {
   TrendingDown,
   ArrowRight,
   Loader2,
+  Download,
 } from 'lucide-react';
 import { format, formatDistanceToNow } from 'date-fns';
 import { cn } from '@/lib/utils/cn';
@@ -240,6 +241,25 @@ export default function ConsultantDashboardPage() {
 
   const { consultant, appointments, earnings, recentReviews } = overview;
 
+  const handleExportCalendar = async () => {
+    try {
+      const result = await consultantsApi.exportCalendar();
+      // Create a blob and trigger download
+      const blob = new Blob([result.content], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = result.filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Failed to export calendar:', err);
+      alert('Failed to export calendar. Please try again.');
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Welcome Header */}
@@ -292,7 +312,7 @@ export default function ConsultantDashboardPage() {
       </div>
 
       {/* Quick Actions */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <Link href="/consultant/appointments" className="card-hover">
           <Card className="h-full transition-all hover:shadow-lg cursor-pointer">
             <CardContent className="flex flex-col items-center justify-center p-6 text-center">
@@ -329,6 +349,19 @@ export default function ConsultantDashboardPage() {
             </CardContent>
           </Card>
         </Link>
+        <Button
+          onClick={handleExportCalendar}
+          className="card-hover h-full transition-all hover:shadow-lg cursor-pointer"
+          style={{ textDecoration: 'none', color: 'inherit' }}
+        >
+          <Card className="h-full">
+            <CardContent className="flex flex-col items-center justify-center p-6 text-center">
+              <Download className="h-10 w-10 text-primary mb-3" />
+              <h3 className="font-semibold mb-1">Export Calendar</h3>
+              <p className="text-sm text-muted-foreground">Download .ics file</p>
+            </CardContent>
+          </Card>
+        </Button>
       </div>
 
       {/* Upcoming Appointments */}

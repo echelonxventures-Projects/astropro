@@ -318,3 +318,15 @@ export interface KycStats {
   byStatus: Array<{ status: KycStatus; count: number }>;
   byDocumentType: Array<{ documentType: KycDocumentType; count: number }>;
 }
+
+export interface CalendarExportResponse {
+  content: string;
+  filename: string;
+  appointmentCount: number;
+}
+
+export interface CalendarExportParams {
+  fromDate?: string;
+  toDate?: string;
+  status?: string;
+}

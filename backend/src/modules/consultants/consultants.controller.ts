@@ -9,8 +9,9 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  Res,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { ConsultantsService } from './consultants.service';
 import { AvailabilityService } from './availability/availability.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -18,6 +19,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
+import { Response } from 'express';
 
 @ApiTags('Consultants')
 @Controller('consultants')
@@ -211,6 +213,32 @@ export class ConsultantsController {
       body.availability,
       body.exceptions,
     );
+    return { data: result };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('me/calendar/export')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Export consultant calendar as .ics file' })
+  @ApiQuery({ name: 'fromDate', required: false, description: 'Filter from date (ISO 8601)' })
+  @ApiQuery({ name: 'toDate', required: false, description: 'Filter to date (ISO 8601)' })
+  @ApiQuery({ name: 'status', required: false, description: 'Filter by appointment status' })
+  async exportCalendar(
+    @CurrentUser() user: any,
+    @Query('fromDate') fromDate?: string,
+    @Query('toDate') toDate?: string,
+    @Query('status') status?: string,
+    @Res() res?: Response,
+  ) {
+    const consultant = await this.consultantsService.findById(user.id);
+    const result = await this.consultantsService.exportCalendar(consultant.id, { fromDate, toDate, status });
+
+    if (res) {
+      res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${result.filename}"`);
+      return res.send(result.content);
+    }
+
     return { data: result };
   }
 

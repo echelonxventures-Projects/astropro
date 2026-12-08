@@ -1,5 +1,5 @@
 import { api } from './client';
-import type { Consultant, PaginatedResponse, ConsultantFilters, ConsultantAvailability } from './types';
+import type { Consultant, PaginatedResponse, ConsultantFilters, ConsultantAvailability, CalendarExportResponse, CalendarExportParams } from './types';
 
 // Dashboard types
 interface DashboardOverview {
@@ -269,6 +269,17 @@ export const consultantsApi = {
 
   async respondToReview(reviewId: string, comment: string): Promise<void> {
     await api.post(`/consultants/me/reviews/${reviewId}/respond`, { comment });
+  },
+
+  // Calendar Export
+  async exportCalendar(params: CalendarExportParams = {}): Promise<CalendarExportResponse> {
+    const searchParams = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) {
+        searchParams.append(key, String(value));
+      }
+    });
+    return api.get(`/consultants/me/calendar/export?${searchParams.toString()}`);
   },
 
   // Admin endpoints
