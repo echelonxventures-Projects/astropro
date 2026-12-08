@@ -63,7 +63,7 @@
 
 ### 8. Background Jobs (BullMQ)
 - [x] Appointment reminder jobs (24h, 1h before)
-- [ ] Payment retry logic (failed payments)
+- [x] Payment retry logic (failed payments)
 - [ ] Notification dispatch queue
 - [ ] Document processing queue
 
@@ -106,6 +106,7 @@
 | 2026-12-08 | Admin Revenue Analytics Charts (Phase 1 Task 4) | ✅ Done | Revenue by domain, type, top consultants, period comparison, metrics, monthly trend |
 | 2026-12-08 | Admin Consultant Payout Management (Phase 1 Task 5) | ✅ Done | List payouts, process/complete/cancel, initiate manual, stats, available earnings |
 | 2026-12-08 | Appointment Reminder Jobs (Phase 2 Task 1) | ✅ Done | QueueService integration in AppointmentsService for create/cancel/reschedule |
+| 2026-12-08 | Payment Retry Logic (Phase 2 Task 2) | ✅ Done | QueueService integration in PaymentsService webhook handler, PaymentRetryProcessor with exponential backoff |
 
 ---
 

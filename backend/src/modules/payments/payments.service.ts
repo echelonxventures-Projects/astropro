@@ -4,6 +4,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { Prisma, PaymentStatus, PaymentType, PaymentGateway, TaxType } from '@prisma/client';
 import { CreatePaymentIntentDto, ConfirmPaymentDto, RefundPaymentDto, ListPaymentsQueryDto } from './dto/payment.dto';
 import { randomBytes, createHmac, timingSafeEqual } from 'crypto';
+import { QueueService } from '../../queue/queue.service';
 
 /**
  * Payment gateway abstraction.
@@ -20,6 +21,7 @@ export class PaymentsService {
   constructor(
     private prisma: PrismaService,
     private config: ConfigService,
+    private queueService: QueueService,
   ) {}
 
   private get stripeEnabled(): boolean {
@@ -357,6 +359,14 @@ export class PaymentsService {
           where: { id: payment.id },
           data: { status: PaymentStatus.FAILED, failureReason: eventType },
         });
+
+        // Schedule payment retry with exponential backoff (first retry in 5 minutes)
+        const retryDelay = 5 * 60 * 1000; // 5 minutes
+        await this.queueService.addPaymentRetry(
+          { paymentId: payment.id, attempt: 1, maxAttempts: 3 },
+          retryDelay,
+        );
+        this.logger.log(`Scheduled payment retry for failed payment ${payment.id}`);
       }
 
       // Mark event as processed

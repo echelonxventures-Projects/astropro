@@ -14,14 +14,15 @@ export class PaymentRetryProcessor extends WorkerHost {
 
   constructor(
     private paymentsService: PaymentsService,
+    private queueService: QueueService,
   ) {
     super();
   }
 
   async process(job: Job<PaymentRetryJob>): Promise<void> {
-    const { paymentId, attempt } = job.data;
+    const { paymentId, attempt, maxAttempts } = job.data;
 
-    this.logger.log(`Processing payment retry ${attempt}/${this.maxRetries} for payment ${paymentId}`);
+    this.logger.log(`Processing payment retry ${attempt}/${maxAttempts} for payment ${paymentId}`);
 
     try {
       const payment = await this.paymentsService.findById(paymentId);
@@ -36,7 +37,7 @@ export class PaymentRetryProcessor extends WorkerHost {
         return;
       }
 
-      if (attempt > this.maxRetries) {
+      if (attempt > maxAttempts) {
         this.logger.warn(`Max retries exceeded for payment ${paymentId}, marking as failed`);
         await this.paymentsService.updateStatus(paymentId, PaymentStatus.FAILED);
         return;
@@ -70,9 +71,10 @@ export class PaymentRetryProcessor extends WorkerHost {
 
         this.logger.log(`Payment retry failed for ${paymentId}, scheduling attempt ${nextAttempt} in ${delay}ms`);
 
-        // Note: In a real implementation, you'd use QueueService to schedule the next retry
-        // For now, we'll just throw to let BullMQ handle retries
-        throw new Error(retryResult.error || 'Payment retry failed');
+        await this.queueService.addPaymentRetry(
+          { paymentId, attempt: nextAttempt, maxAttempts },
+          delay,
+        );
       }
     } catch (error) {
       this.logger.error(`Payment retry failed for ${paymentId}`, error);

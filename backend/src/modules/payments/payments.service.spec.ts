@@ -5,6 +5,7 @@ import { PaymentsService } from './payments.service';
 import { PrismaService } from '../../database/prisma.service';
 import { PaymentGateway, PaymentMethod, PaymentStatus, PaymentType } from '@prisma/client';
 import { createHmac } from 'crypto';
+import { QueueService } from '../../queue/queue.service';
 
 const mockPrisma = {
   payment: {
@@ -23,6 +24,10 @@ const mockPrisma = {
   $transaction: jest.fn(),
 };
 
+const mockQueueService = {
+  addPaymentRetry: jest.fn().mockResolvedValue(undefined),
+};
+
 const makeConfig = (keys: Record<string, string | number>) => ({
   get: jest.fn((path: string, def?: unknown) => keys[path] ?? def),
 });
@@ -36,6 +41,7 @@ describe('PaymentsService', () => {
       providers: [
         PaymentsService,
         { provide: PrismaService, useValue: mockPrisma },
+        { provide: QueueService, useValue: mockQueueService },
         {
           provide: ConfigService,
           useValue: makeConfig({
@@ -55,6 +61,7 @@ describe('PaymentsService', () => {
       providers: [
         PaymentsService,
         { provide: PrismaService, useValue: mockPrisma },
+        { provide: QueueService, useValue: mockQueueService },
         { provide: ConfigService, useValue: noKeys },
       ],
     }).compile();
@@ -122,13 +129,20 @@ describe('PaymentsService', () => {
 
   // ===================== webhook signature verification =====================
   describe('verifyWebhookSignature', () => {
-    const makeSvc = (keys: Record<string, string | number>) => {
+    let svc: PaymentsService;
+
+    beforeEach(() => {
+      const m = { get: jest.fn((path: string, def?: unknown) => undefined) };
+      svc = new PaymentsService(mockPrisma as never, m as never, mockQueueService as never);
+    });
+
+    const configure = (keys: Record<string, string | number>) => {
       const m = { get: jest.fn((path: string, def?: unknown) => keys[path] ?? def) };
-      return new PaymentsService(mockPrisma as never, m as never);
+      (svc as any).config = m;
     };
 
     it('rejects a Razorpay webhook with a wrong signature', () => {
-      const svc = makeSvc({
+      configure({
         'payment.razorpayWebhookSecret': 'whsec_test',
         'app.nodeEnv': 'production',
       });
@@ -141,21 +155,21 @@ describe('PaymentsService', () => {
     });
 
     it('rejects Razorpay webhooks in production when no secret is set', () => {
-      const svc = makeSvc({ 'app.nodeEnv': 'production' });
+      configure({ 'app.nodeEnv': 'production' });
       expect(
         svc.verifyWebhookSignature(PaymentGateway.RAZORPAY, '{}', 'anything'),
       ).toBe(false);
     });
 
     it('tolerates unsigned Razorpay webhooks outside production', () => {
-      const svc = makeSvc({ 'app.nodeEnv': 'development' });
+      configure({ 'app.nodeEnv': 'development' });
       expect(
         svc.verifyWebhookSignature(PaymentGateway.RAZORPAY, '{}', 'anything'),
       ).toBe(true);
     });
 
     it('rejects Stripe webhooks when STRIPE_WEBHOOK_SECRET is not set', () => {
-      const svc = makeSvc({
+      configure({
         'payment.stripeSecretKey': 'sk_test_x',
         'app.nodeEnv': 'production',
       });
@@ -163,7 +177,7 @@ describe('PaymentsService', () => {
     });
 
     it('handleWebhook throws on an invalid signature before touching the DB', async () => {
-      const svc = makeSvc({
+      configure({
         'payment.razorpayWebhookSecret': 'whsec_test',
         'app.nodeEnv': 'production',
       });
@@ -193,7 +207,7 @@ describe('PaymentsService', () => {
       mockPrisma.webhookEvent.create.mockResolvedValue({} as never);
       mockPrisma.webhookEvent.update.mockResolvedValue({} as never);
 
-      const svc = makeSvc({
+      configure({
         'payment.razorpayWebhookSecret': secret,
         'app.nodeEnv': 'production',
       });
