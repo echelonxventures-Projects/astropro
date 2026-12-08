@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtGlobalModule } from './common/jwt-global.module';
-import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AppController } from './app.controller';
 import { HealthController } from './health.controller';
@@ -22,6 +22,7 @@ import { ElasticsearchModule } from './modules/elasticsearch/elasticsearch.modul
 import { QueueModule } from './queue/queue.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
+import { ThrottlerAlertGuard } from './common/guards/throttler-alert.guard';
 import {
   databaseConfig,
   redisConfig,
@@ -55,7 +56,7 @@ import {
       ],
     }),
 
-    // Rate Limiting
+    // Rate Limiting - Configuration only, guard is provided separately
     ThrottlerModule.forRoot([
       {
         ttl: 60000,
@@ -89,9 +90,9 @@ import {
   ],
   controllers: [AppController, HealthController],
   providers: [
-    // Global guards: rate limiting everywhere, authentication on every
+    // Global guards: rate limiting everywhere with alerting, authentication on every
     // route (opt-out with @Public()), and role checks where @Roles() is set.
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: ThrottlerAlertGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],

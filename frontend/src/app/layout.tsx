@@ -6,6 +6,7 @@ import { QueryProvider } from '@/components/providers/query-provider';
 import { AuthProvider } from '@/components/providers/auth-provider';
 import { NotificationProvider } from '@/components/providers/notification-provider';
 import { Toaster } from '@/components/ui/toaster';
+import { SentryErrorBoundary } from '@/components/SentryErrorBoundary';
 import '@/styles/globals.css';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
@@ -84,9 +85,11 @@ export default function RootLayout({
           <QueryProvider>
             <AuthProvider>
               <NotificationProvider>
-                <main id="main-content" role="main">
-                  {children}
-                </main>
+                <SentryErrorBoundary>
+                  <main id="main-content" role="main">
+                    {children}
+                  </main>
+                </SentryErrorBoundary>
                 <Toaster />
               </NotificationProvider>
             </AuthProvider>

@@ -15,6 +15,11 @@ const mockPrisma = {
     findMany: jest.fn(),
     count: jest.fn(),
   },
+  webhookEvent: {
+    findUnique: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn(),
+  },
   $transaction: jest.fn(),
 };
 
@@ -184,6 +189,9 @@ describe('PaymentsService', () => {
         status: PaymentStatus.PENDING,
       } as never);
       mockPrisma.payment.update.mockResolvedValue({ id: 'pay-db-1' } as never);
+      mockPrisma.webhookEvent.findUnique.mockResolvedValue(null);
+      mockPrisma.webhookEvent.create.mockResolvedValue({} as never);
+      mockPrisma.webhookEvent.update.mockResolvedValue({} as never);
 
       const svc = makeSvc({
         'payment.razorpayWebhookSecret': secret,

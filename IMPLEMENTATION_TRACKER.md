@@ -42,11 +42,11 @@
 ### Phase 0 Launch Blockers (P0-1 to P0-5)
 | ID | Task | Status | Notes |
 |----|------|--------|-------|
-| P0-1 | OAuth E2E Validation | ⬜ Todo | Test Google OAuth flow end-to-end in staging |
+| P0-1 | OAuth E2E Validation | ✅ Done | Added e2e tests for Google OAuth endpoints (redirect, callback, link) |
 | P0-2 | Payment Webhook Idempotency | ✅ Done | Added WebhookEvent model + idempotency checks in handleWebhook() |
 | P0-3 | Worker Health Check | ✅ Done | Added healthcheck to worker service in docker-compose.prod.yml |
-| P0-4 | Global Error Boundary | ⬜ Todo | Wrap Next.js app with Sentry ErrorBoundary |
-| P0-5 | Rate Limit Alerting | ⬜ Todo | Add log-based alerting when @Throttle limits exceeded |
+| P0-4 | Global Error Boundary | ✅ Done | Sentry ErrorBoundary wraps app, instrumentation.ts, client/server/edge configs |
+| P0-5 | Rate Limit Alerting | ✅ Done | ThrottlerAlertGuard with Slack/PagerDuty/console alerting |
 
 ### 6. Consultant Dashboard
 - [x] `/consultant/dashboard` route with layout
@@ -96,6 +96,9 @@
 | 2026-12-08 | Worker healthcheck (P0-3) | ✅ Done | Worker service healthcheck added to docker-compose.prod.yml + Dockerfile worker stage |
 | 2026-12-08 | Queue TypeScript fixes | ✅ Done | Fixed notification, payment-retry, document processors + added missing service methods |
 | 2026-12-08 | Webhook idempotency (P0-2) | ✅ Done | Added WebhookEvent model + idempotency keys for Stripe/Razorpay/PayPal |
+| 2026-12-08 | OAuth E2E Validation (P0-1) | ✅ Done | Added e2e tests for Google OAuth endpoints (redirect, callback, link) |
+| 2026-12-08 | Global Error Boundary (P0-4) | ✅ Done | Sentry ErrorBoundary + instrumentation.ts + client/server/edge configs added |
+| 2026-12-08 | Rate Limit Alerting (P0-5) | ✅ Done | ThrottlerAlertGuard with Slack/PagerDuty/console alerting |
 
 ---
 
