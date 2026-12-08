@@ -6,6 +6,7 @@ import { AppointmentReminderProcessor } from './processors/appointment-reminder.
 import { PaymentRetryProcessor } from './processors/payment-retry.processor';
 import { NotificationProcessor } from './processors/notification.processor';
 import { DocumentProcessor } from './processors/document.processor';
+import { SearchIndexingProcessor } from '../modules/elasticsearch/search-indexing.processor';
 
 @Global()
 @Module({
@@ -41,6 +42,7 @@ import { DocumentProcessor } from './processors/document.processor';
       { name: 'notifications' },
       { name: 'document-processing' },
       { name: 'analytics' },
+      { name: 'search-indexing' },
     ),
   ],
   providers: [
@@ -49,6 +51,7 @@ import { DocumentProcessor } from './processors/document.processor';
     PaymentRetryProcessor,
     NotificationProcessor,
     DocumentProcessor,
+    SearchIndexingProcessor,
   ],
   exports: [QueueService],
 })

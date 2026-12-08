@@ -59,7 +59,7 @@
 | P3-6 | Consultant Calendar Export (.ics) | ✅ Done | GET /consultants/me/calendar/export endpoint with .ics file download, filters (fromDate, toDate, status), includes appointment details, client info, payment status. Frontend: Export Calendar button on consultant dashboard. |
 | P3-7 | Referral Program | ✅ Done | Backend: GET /users/me/referral, POST /users/me/referral/apply, GET /users/me/referral/stats endpoints with code generation, validation, application, and stats. Frontend: Display referral code, share link, copy button, referred users list with earnings. Prisma schema updated with ReferralCode relation. |
 | P3-8 | Analytics Event Instrumentation | ✅ Done | Backend: AnalyticsModule with event ingestion (POST /analytics/events, POST /analytics/events/batch), buffered batch processing via BullMQ, event persistence, funnel analytics, top pages, active users, user journey. External provider forwarding (Segment, Mixpanel, Amplitude, webhook). Frontend: Ready for integration. |
-| P3-9 | Search Indexing Job | ⏳ Pending | |
+| P3-9 | Search Indexing Job | ✅ Done | Backend: SearchIndexingProcessor with BullMQ queue, async reindex endpoints (POST /search/index/consultants/async, POST /search/index/all/async), consultant indexing with Elasticsearch/Postgres fallback. Queue integration for background processing. |
 
 ### 6. Consultant Dashboard
 - [x] `/consultant/dashboard` route with layout

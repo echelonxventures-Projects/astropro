@@ -6,12 +6,16 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { UserRole } from '@prisma/client';
 import { ElasticsearchService } from './elasticsearch.service';
 import { SearchConsultantsDto } from './dto/search.dto';
+import { QueueService } from '../../queue/queue.service';
 
 @ApiTags('search')
 @Controller('search')
 @UseGuards(RolesGuard)
 export class ElasticsearchController {
-  constructor(private readonly searchService: ElasticsearchService) {}
+  constructor(
+    private readonly searchService: ElasticsearchService,
+    private readonly queueService: QueueService,
+  ) {}
 
   @Get('status')
   @Public()
@@ -31,7 +35,31 @@ export class ElasticsearchController {
   @Roles(UserRole.SUPER_ADMIN)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Reindex consultants into the search engine (admin)' })
-  reindex() {
+  async reindex() {
     return this.searchService.indexConsultants();
+  }
+
+  @Post('index/consultants/async')
+  @Roles(UserRole.SUPER_ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Queue async reindex of consultants (admin)' })
+  async reindexAsync(@Body() body: { forceReindex?: boolean } = {}) {
+    await this.queueService.addSearchIndexingJob({
+      type: 'consultants',
+      forceReindex: body.forceReindex,
+    });
+    return { message: 'Search indexing job queued', type: 'consultants' };
+  }
+
+  @Post('index/all/async')
+  @Roles(UserRole.SUPER_ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Queue async reindex of all entities (admin)' })
+  async reindexAllAsync(@Body() body: { forceReindex?: boolean } = {}) {
+    await this.queueService.addSearchIndexingJob({
+      type: 'all',
+      forceReindex: body.forceReindex,
+    });
+    return { message: 'Search indexing job queued', type: 'all' };
   }
 }

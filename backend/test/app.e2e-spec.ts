@@ -20,6 +20,8 @@ import { PrismaService } from '../src/database/prisma.service';
 import { RedisService } from '../src/redis/redis.service';
 import { JwtAuthGuard } from '../src/common/guards/jwt-auth.guard';
 import { TemplateService } from '../src/modules/notifications/templates/template.service';
+import { ElasticsearchService } from '../src/modules/elasticsearch/elasticsearch.service';
+import { SearchIndexingProcessor } from '../src/modules/elasticsearch/search-indexing.processor';
 
 /**
  * Deterministic e2e smoke test.
@@ -122,7 +124,18 @@ describe('App (e2e)', () => {
     addPaymentRetry: jest.fn().mockResolvedValue({}),
     addNotification: jest.fn().mockResolvedValue({}),
     addDocumentProcessing: jest.fn().mockResolvedValue({}),
+    addAnalyticsJob: jest.fn().mockResolvedValue({}),
+    addSearchIndexingJob: jest.fn().mockResolvedValue({}),
   };
+
+  const mockElasticsearchService = {
+    enabled: false,
+    indexConsultants: jest.fn().mockResolvedValue({ indexed: 0 }),
+    searchConsultants: jest.fn().mockResolvedValue({ engine: 'postgres', total: 0, page: 1, limit: 20, items: [] }),
+    ensureIndices: jest.fn().mockResolvedValue(undefined),
+  };
+
+  const mockSearchIndexingProcessor = { process: jest.fn().mockResolvedValue({ indexed: 0 }) };
 
   // Mock QueueModule providers that have dependencies
   const mockNotificationsServiceForQueue = {
@@ -200,6 +213,10 @@ describe('App (e2e)', () => {
       .useValue(mockDocumentProcessor)
       .overrideProvider(QueueService)
       .useValue(mockQueueService)
+      .overrideProvider(ElasticsearchService)
+      .useValue(mockElasticsearchService)
+      .overrideProvider(SearchIndexingProcessor)
+      .useValue(mockSearchIndexingProcessor)
       .overrideProvider(ThrottlerStorage)
       .useValue({
         increment: jest.fn().mockResolvedValue({ totalHits: 1, timeToExpire: 60000, isBlocked: false }),

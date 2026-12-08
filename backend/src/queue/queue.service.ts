@@ -3,7 +3,7 @@ import { Queue, Worker, Job } from 'bullmq';
 import { InjectQueue } from '@nestjs/bullmq';
 import { ConfigService } from '@nestjs/config';
 
-export type QueueName = 'appointment-reminders' | 'payment-retry' | 'notifications' | 'document-processing' | 'analytics';
+export type QueueName = 'appointment-reminders' | 'payment-retry' | 'notifications' | 'document-processing' | 'analytics' | 'search-indexing';
 
 export interface AppointmentReminderJob {
   appointmentId: string;
@@ -47,6 +47,7 @@ export class QueueService {
     @InjectQueue('notifications') private notificationsQueue: Queue,
     @InjectQueue('document-processing') private documentProcessingQueue: Queue,
     @InjectQueue('analytics') private analyticsQueue: Queue,
+    @InjectQueue('search-indexing') private searchIndexingQueue: Queue,
     private configService: ConfigService,
   ) {}
 
@@ -89,6 +90,14 @@ export class QueueService {
       delay,
     });
     this.logger.log(`Queued ${events.length} analytics events for processing`);
+  }
+
+  async addSearchIndexingJob(job: { type: 'consultants' | 'appointments' | 'all'; forceReindex?: boolean }, delay = 0): Promise<void> {
+    await this.searchIndexingQueue.add('index', job, {
+      delay,
+      jobId: `search-index-${job.type}-${Date.now()}`,
+    });
+    this.logger.log(`Queued search indexing job: ${job.type}`);
   }
 
   async scheduleAppointmentReminders(
@@ -165,6 +174,8 @@ export class QueueService {
         return this.documentProcessingQueue;
       case 'analytics':
         return this.analyticsQueue;
+      case 'search-indexing':
+        return this.searchIndexingQueue;
     }
   }
 
