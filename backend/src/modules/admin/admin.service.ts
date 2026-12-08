@@ -1,17 +1,23 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
-import { AppointmentStatus, PaymentStatus, UserStatus, VerificationStatus } from '@prisma/client';
+import { AppointmentStatus, PaymentStatus, UserStatus, UserRole, VerificationStatus } from '@prisma/client';
+import { JwtService } from '@nestjs/jwt';
+import { ConfigService } from '@nestjs/config';
 
 /**
- * Admin analytics.
+ * Admin analytics and management.
  *
  * Read-only dashboard statistics computed from the database. All values are
  * derived — no figures are hard-coded — and every query is parameterised
- * through Prisma.
+ * through Prisma. Also provides user management operations.
  */
 @Injectable()
 export class AdminService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private jwtService: JwtService,
+    private configService: ConfigService,
+  ) {}
 
   /** High-level platform counters. */
   async getOverview() {
@@ -141,5 +147,251 @@ export class AdminService {
         user: { select: { email: true, firstName: true, lastName: true } },
       },
     });
+  }
+
+  // ============================================
+  // User Management
+  // ============================================
+
+  /** List users with pagination and filters. */
+  async listUsers(params: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    role?: UserRole;
+    status?: UserStatus;
+    sortBy?: string;
+    sortOrder?: 'asc' | 'desc';
+  }) {
+    const page = Math.max(1, params.page ?? 1);
+    const limit = Math.min(Math.max(params.limit ?? 20, 1), 100);
+    const skip = (page - 1) * limit;
+
+    const where: Record<string, any> = {};
+
+    if (params.search) {
+      where.OR = [
+        { email: { contains: params.search, mode: 'insensitive' } },
+        { firstName: { contains: params.search, mode: 'insensitive' } },
+        { lastName: { contains: params.search, mode: 'insensitive' } },
+      ];
+    }
+
+    if (params.role) {
+      where.role = params.role;
+    }
+
+    if (params.status) {
+      where.status = params.status;
+    }
+
+    const sortBy = params.sortBy ?? 'createdAt';
+    const sortOrder = params.sortOrder ?? 'desc';
+
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.user.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { [sortBy]: sortOrder },
+        select: {
+          id: true,
+          email: true,
+          emailVerifiedAt: true,
+          firstName: true,
+          lastName: true,
+          phone: true,
+          avatarUrl: true,
+          role: true,
+          status: true,
+          timezone: true,
+          locale: true,
+          currency: true,
+          twoFactorEnabled: true,
+          lastLoginAt: true,
+          lastLoginIp: true,
+          createdAt: true,
+          updatedAt: true,
+          deletedAt: true,
+          consultant: { select: { id: true, domain: true, verificationStatus: true } },
+        },
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+
+    return {
+      items,
+      total,
+      page,
+      limit,
+      pages: Math.ceil(total / limit),
+    };
+  }
+
+  /** Get single user by ID with full details. */
+  async getUserById(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        emailVerifiedAt: true,
+        firstName: true,
+        lastName: true,
+        phone: true,
+        phoneVerifiedAt: true,
+        avatarUrl: true,
+        role: true,
+        status: true,
+        timezone: true,
+        locale: true,
+        currency: true,
+        twoFactorEnabled: true,
+        lastLoginAt: true,
+        lastLoginIp: true,
+        createdAt: true,
+        updatedAt: true,
+        deletedAt: true,
+        consultant: { select: { id: true, domain: true, verificationStatus: true, bio: true, hourlyRate: true, ratingAvg: true, ratingCount: true } },
+        preferences: true,
+        _count: {
+          select: {
+            appointments: true,
+            payments: true,
+            documents: true,
+            notifications: true,
+            reviews: true,
+            oauthAccounts: true,
+          },
+        },
+      },
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    return user;
+  }
+
+  /** Update user status (ban/suspend/activate). */
+  async updateUserStatus(userId: string, status: UserStatus, adminId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (user.role === UserRole.SUPER_ADMIN && status !== UserStatus.ACTIVE) {
+      throw new BadRequestException('Cannot ban or suspend a SUPER_ADMIN');
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: { status },
+      select: { id: true, email: true, status: true, updatedAt: true },
+    });
+
+    // Log audit trail
+    await this.prisma.auditLog.create({
+      data: {
+        userId: adminId,
+        action: 'USER_STATUS_CHANGE',
+        entityType: 'User',
+        entityId: userId,
+        metadata: { previousStatus: user.status, newStatus: status },
+      },
+    });
+
+    return updated;
+  }
+
+  /** Impersonate user - generates a short-lived JWT token for admin to act as user. */
+  async impersonateUser(userId: string, adminId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, role: true, status: true },
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (user.status !== UserStatus.ACTIVE) {
+      throw new BadRequestException('Cannot impersonate inactive user');
+    }
+
+    if (user.role === UserRole.SUPER_ADMIN) {
+      throw new BadRequestException('Cannot impersonate SUPER_ADMIN');
+    }
+
+    const token = await this.jwtService.signAsync(
+      {
+        sub: user.id,
+        email: user.email,
+        role: user.role,
+        impersonatedBy: adminId,
+        type: 'impersonation',
+      },
+      {
+        secret: this.configService.get<string>('jwt.accessSecret'),
+        expiresIn: '15m',
+        issuer: this.configService.get<string>('jwt.issuer'),
+        audience: this.configService.get<string>('jwt.audience'),
+      },
+    );
+
+    // Log audit trail
+    await this.prisma.auditLog.create({
+      data: {
+        userId: adminId,
+        action: 'USER_IMPERSONATE',
+        entityType: 'User',
+        entityId: userId,
+        metadata: { impersonatedUserId: userId, expiresIn: '15m' },
+      },
+    });
+
+    return { accessToken: token, expiresIn: 900 };
+  }
+
+  /** Soft delete user (mark as deleted). */
+  async deleteUser(userId: string, adminId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (user.role === UserRole.SUPER_ADMIN) {
+      throw new BadRequestException('Cannot delete SUPER_ADMIN');
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        status: UserStatus.DELETED,
+        deletedAt: new Date(),
+        email: `deleted_${Date.now()}_${user.email}`,
+      },
+      select: { id: true, email: true, status: true, deletedAt: true },
+    });
+
+    // Revoke all refresh tokens
+    await this.prisma.refreshToken.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+
+    // Log audit trail
+    await this.prisma.auditLog.create({
+      data: {
+        userId: adminId,
+        action: 'USER_DELETE',
+        entityType: 'User',
+        entityId: userId,
+        metadata: { previousEmail: user.email },
+      },
+    });
+
+    return updated;
   }
 }
