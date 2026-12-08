@@ -62,7 +62,7 @@
 - [x] Host/participant URL separation
 
 ### 8. Background Jobs (BullMQ)
-- [ ] Appointment reminder jobs (24h, 1h before)
+- [x] Appointment reminder jobs (24h, 1h before)
 - [ ] Payment retry logic (failed payments)
 - [ ] Notification dispatch queue
 - [ ] Document processing queue
@@ -105,6 +105,7 @@
 | 2026-12-08 | Admin Platform Settings UI (Phase 1 Task 3) | ✅ Done | CRUD for platform settings, feature flags, payment/email/SMS configs, bulk operations, defaults init |
 | 2026-12-08 | Admin Revenue Analytics Charts (Phase 1 Task 4) | ✅ Done | Revenue by domain, type, top consultants, period comparison, metrics, monthly trend |
 | 2026-12-08 | Admin Consultant Payout Management (Phase 1 Task 5) | ✅ Done | List payouts, process/complete/cancel, initiate manual, stats, available earnings |
+| 2026-12-08 | Appointment Reminder Jobs (Phase 2 Task 1) | ✅ Done | QueueService integration in AppointmentsService for create/cancel/reschedule |
 
 ---
 

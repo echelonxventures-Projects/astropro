@@ -3,6 +3,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { TimezoneService } from './timezone.service';
 import { CalendarService } from './calendar.service';
 import { CreateMeetingParams } from './meeting.provider';
+import { QueueService } from '../../queue/queue.service';
 
 @Injectable()
 export class AppointmentsService {
@@ -10,6 +11,7 @@ export class AppointmentsService {
     private prisma: PrismaService,
     private timezoneService: TimezoneService,
     private calendarService: CalendarService,
+    private queueService: QueueService,
   ) {}
 
   async create(userId: string, data: {
@@ -107,6 +109,15 @@ export class AppointmentsService {
     if (!appointment) {
       throw new ConflictException('Could not allocate a booking reference, try again');
     }
+
+    // Schedule appointment reminders (24h and 1h before)
+    await this.queueService.scheduleAppointmentReminders(
+      appointment.id,
+      userId,
+      consultant.id,
+      data.scheduledAt,
+      appointment.meetingUrl,
+    );
 
     return appointment;
   }
@@ -221,6 +232,8 @@ export class AppointmentsService {
     // actual refund (Stripe/Razorpay) once it exists. See TODO above.
     const paymentStatus = appointment.paymentStatus;
 
+    await this.queueService.cancelAppointmentReminders(id);
+
     return this.prisma.appointment.update({
       where: { id },
       data: {
@@ -260,6 +273,15 @@ export class AppointmentsService {
     });
 
     if (conflict) throw new BadRequestException('New time slot is already booked');
+
+    // Reschedule appointment reminders
+    await this.queueService.rescheduleAppointmentReminders(
+      id,
+      appointment.userId,
+      appointment.consultantId,
+      newScheduledAt,
+      appointment.meetingUrl ?? undefined,
+    );
 
     return this.prisma.appointment.update({
       where: { id },

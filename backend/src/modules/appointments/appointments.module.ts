@@ -5,8 +5,10 @@ import { TimezoneService } from './timezone.service';
 import { CalendarService } from './calendar.service';
 import { MeetingService } from './meeting.service';
 import { DailyProvider } from './daily.provider';
+import { QueueModule } from '../../queue/queue.module';
 
 @Module({
+  imports: [QueueModule],
   controllers: [AppointmentsController],
   providers: [
     AppointmentsService,
