@@ -40,6 +40,7 @@ import { DocumentProcessor } from './processors/document.processor';
       { name: 'payment-retry' },
       { name: 'notifications' },
       { name: 'document-processing' },
+      { name: 'analytics' },
     ),
   ],
   providers: [

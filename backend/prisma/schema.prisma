@@ -790,3 +790,20 @@ model WebhookEvent {
   @@index([gateway, processed])
   @@map("webhook_events")
 }
+
+model AnalyticsEvent {
+  id         String   @id @default(uuid())
+  event      String
+  userId     String?  @map("user_id")
+  sessionId  String?  @map("session_id")
+  properties Json     @default("{}")
+  context    Json     @default("{}")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([event])
+  @@index([userId])
+  @@index([sessionId])
+  @@index([createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("analytics_events")
+}

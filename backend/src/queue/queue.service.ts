@@ -3,7 +3,7 @@ import { Queue, Worker, Job } from 'bullmq';
 import { InjectQueue } from '@nestjs/bullmq';
 import { ConfigService } from '@nestjs/config';
 
-export type QueueName = 'appointment-reminders' | 'payment-retry' | 'notifications' | 'document-processing';
+export type QueueName = 'appointment-reminders' | 'payment-retry' | 'notifications' | 'document-processing' | 'analytics';
 
 export interface AppointmentReminderJob {
   appointmentId: string;
@@ -46,6 +46,7 @@ export class QueueService {
     @InjectQueue('payment-retry') private paymentRetryQueue: Queue,
     @InjectQueue('notifications') private notificationsQueue: Queue,
     @InjectQueue('document-processing') private documentProcessingQueue: Queue,
+    @InjectQueue('analytics') private analyticsQueue: Queue,
     private configService: ConfigService,
   ) {}
 
@@ -81,6 +82,13 @@ export class QueueService {
       delay,
     });
     this.logger.log(`Queued document processing for ${job.documentId} (${job.action})`);
+  }
+
+  async addAnalyticsJob(events: any[], delay = 0): Promise<void> {
+    await this.analyticsQueue.add('process-events', { events }, {
+      delay,
+    });
+    this.logger.log(`Queued ${events.length} analytics events for processing`);
   }
 
   async scheduleAppointmentReminders(
@@ -155,6 +163,8 @@ export class QueueService {
         return this.notificationsQueue;
       case 'document-processing':
         return this.documentProcessingQueue;
+      case 'analytics':
+        return this.analyticsQueue;
     }
   }
 
