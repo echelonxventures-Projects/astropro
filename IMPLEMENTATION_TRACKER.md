@@ -131,6 +131,7 @@
 | 2026-12-08 | Automated DB Backup Verification (Phase 4 Task 6) | ✅ Done | BackupVerificationService with pg_restore integrity checks, restore test to isolated DB, configurable retention cleanup, scheduled verification (daily 3 AM), manual trigger, history & stats, health check, alerting on failures. BackupController with admin endpoints. |
 | 2026-12-08 | Disaster Recovery Runbook (Phase 4 Task 7) | ✅ Done | Complete DR runbook with RTO/RPO targets, 6 disaster scenarios, backup/restore procedures, failover checklists, communication plan, DR drill schedules, quick reference commands, escalation contacts. |
 | 2026-12-08 | Load Testing & Capacity Planning (Phase 4 Task 8) | ✅ Done | Complete k6 suite with 5 scenarios (auth, appointments, consultants, payments, combined), 5 load profiles (smoke/load/stress/spike/soak), thresholds per endpoint, baseline benchmarks template, K8s HPA auto-scaling config, CI/CD integration guide. |
+| 2026-12-08 | Accessibility (a11y) Audit (Phase 4 Task 9) | ✅ Done | Complete WCAG 2.1 AA test suite with Playwright + axe-core: 14 pages × 4 viewports × 4 user states = 224 test combos. Thresholds: critical=0, serious=0, moderate=5, minor=10. HTML/JSON/JUnit reports, CI/CD integration, consolidated dashboard. |
 
 ---
 
@@ -211,4 +212,4 @@
 | P4-6 | Automated DB Backup Verification | ✅ Done | BackupVerificationService with pg_restore integrity checks, restore test to isolated DB, configurable retention cleanup, scheduled verification (daily 3 AM), manual trigger, history & stats, health check, alerting on failures. BackupController with admin endpoints. |
 | P4-7 | Disaster Recovery Runbook | ✅ Done | Complete DR runbook with RTO/RPO targets (DB: 30min/5min, App: 10min/0), 6 disaster scenarios with step-by-step procedures, backup/restore procedures, failover checklists, communication plan, DR drill schedules, quick reference commands, escalation contacts. |
 | P4-8 | Load Testing & Capacity Planning | ✅ Done | Complete k6 suite with 5 scenarios (auth, appointments, consultants, payments, combined), 5 load profiles (smoke/load/stress/spike/soak), thresholds per endpoint, baseline benchmarks template, K8s HPA auto-scaling config, CI/CD integration guide. |
-| P4-9 | Accessibility (a11y) Audit | ⏳ Pending | WCAG 2.1 AA compliance, screen reader testing, keyboard navigation |
+| P4-9 | Accessibility (a11y) Audit | ✅ Done | Complete WCAG 2.1 AA test suite with Playwright + axe-core: 14 pages × 4 viewports × 4 user states = 224 test combos. Thresholds: critical=0, serious=0, moderate=5, minor=10. HTML/JSON/JUnit reports, CI/CD integration, consolidated dashboard. |
