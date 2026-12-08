@@ -26,7 +26,7 @@ export interface NotificationJob {
   title: string;
   body: string;
   data?: Record<string, any>;
-  channels: ('email' | 'push' | 'sms')[];
+  channels: ('email' | 'push' | 'sms' | 'in_app')[];
   priority?: 'low' | 'normal' | 'high';
 }
 

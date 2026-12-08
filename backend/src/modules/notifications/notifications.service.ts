@@ -11,6 +11,7 @@ import {
 } from './providers/channel.providers';
 import { SendNotificationDto, ListNotificationsQueryDto } from './dto/notification.dto';
 import { TemplateService, TemplateData } from './templates/template.service';
+import { QueueService } from '../../queue/queue.service';
 
 export interface CreateNotificationDto {
   userId: string;
@@ -18,7 +19,7 @@ export interface CreateNotificationDto {
   title: string;
   body: string;
   data?: Record<string, unknown>;
-  channels: ('email' | 'push' | 'sms')[];
+  channels: ('email' | 'push' | 'sms' | 'in_app')[];
   isRead: boolean;
 }
 
@@ -44,6 +45,7 @@ export class NotificationsService {
     private prisma: PrismaService,
     private config: ConfigService,
     private templateService: TemplateService,
+    private queueService: QueueService,
   ) {
     const providers: Array<[NotificationChannel, ChannelProvider]> = [
       [NotificationChannel.EMAIL, new EmailProvider(config)],
@@ -54,48 +56,74 @@ export class NotificationsService {
     this.providers = new Map(providers);
   }
 
-  /** Queue a notification, attempt the channel, and record the outcome. */
+  /**
+   * Queue a notification for async delivery via BullMQ.
+   * This is the primary method for sending notifications - it persists the
+   * notification record and queues it for background processing.
+   */
+  async queueNotification(
+    userId: string,
+    type: string,
+    title: string,
+    body: string,
+    data: Record<string, unknown> = {},
+    channels: ('email' | 'push' | 'sms' | 'in_app')[] = ['in_app'],
+    priority: 'low' | 'normal' | 'high' = 'normal',
+  ): Promise<void> {
+    await this.queueService.addNotification({
+      userId,
+      type,
+      title,
+      body,
+      data,
+      channels,
+      priority,
+    });
+  }
+
+  /**
+   * Queue a notification for async delivery via BullMQ.
+   * This is the primary method for sending notifications - it delegates
+   * to queueNotification which persists and queues for background processing.
+   * @deprecated Use queueNotification directly for new code. Kept for backward compatibility.
+   */
   async send(dto: SendNotificationDto) {
     const user = await this.prisma.user.findUnique({ where: { id: dto.userId } });
     if (!user) throw new NotFoundException('User not found');
 
+    // Map single channel to channels array
+    const channels: ('email' | 'push' | 'sms' | 'in_app')[] = [];
     const channel = dto.channel ?? NotificationChannel.IN_APP;
-    const notification = await this.prisma.notification.create({
-      data: {
-        userId: dto.userId,
-        type: dto.type,
-        title: dto.title,
-        message: dto.message,
-        channel,
-        priority: dto.priority,
-        status: NotificationStatus.PENDING,
-        metadata: (dto.metadata ?? {}) as Prisma.InputJsonValue,
-      },
-    });
-
-    const destination =
-      channel === NotificationChannel.EMAIL
-        ? user.email
-        : channel === NotificationChannel.SMS
-          ? user.phone ?? ''
-          : user.id;
-
-    if (!destination) {
-      return this.prisma.notification.update({
-        where: { id: notification.id },
-        data: { status: NotificationStatus.FAILED, errorMessage: 'No destination for channel' },
-      });
+    switch (channel) {
+      case NotificationChannel.EMAIL:
+        channels.push('email');
+        break;
+      case NotificationChannel.SMS:
+        channels.push('sms');
+        break;
+      case NotificationChannel.PUSH:
+        channels.push('push');
+        break;
+      case NotificationChannel.IN_APP:
+      default:
+        channels.push('in_app');
+        break;
     }
 
-    const provider = this.providers.get(channel);
-    const result = await provider!.send(destination, dto.title, dto.message, dto.metadata ?? {});
+    // Map priority
+    let priority: 'low' | 'normal' | 'high' = 'normal';
+    if (dto.priority === NotificationPriority.HIGH) priority = 'high';
+    else if (dto.priority === NotificationPriority.LOW) priority = 'low';
 
-    return this.prisma.notification.update({
-      where: { id: notification.id },
-      data: result.ok
-        ? { status: NotificationStatus.SENT, sentAt: new Date() }
-        : { status: NotificationStatus.FAILED, errorMessage: result.error },
-    });
+    return this.queueNotification(
+      dto.userId,
+      dto.type,
+      dto.title,
+      dto.message,
+      dto.metadata ?? {},
+      channels,
+      priority,
+    );
   }
 
   /**
@@ -149,17 +177,20 @@ export class NotificationsService {
    * Send a templated email notification.
    * Uses Handlebars templates for rich HTML emails.
    */
+  /**
+   * Queue a templated email notification for async delivery.
+   * Renders the template and queues the notification with the HTML content in metadata.
+   */
   async sendTemplatedEmail(
     userId: string,
     templateName: string,
     templateData: TemplateData,
     options?: {
       subject?: string;
-      channel?: NotificationChannel;
       priority?: NotificationPriority;
       metadata?: Record<string, unknown>;
     },
-  ) {
+  ): Promise<void> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException('User not found');
     if (!user.email) {
@@ -195,53 +226,41 @@ export class NotificationsService {
         throw new BadRequestException(`Unknown template: ${templateName}`);
     }
 
-    const channel = options?.channel ?? NotificationChannel.EMAIL;
-    const notification = await this.prisma.notification.create({
-      data: {
-        userId,
-        type: templateName.toUpperCase(),
-        title: subject,
-        message: html, // Store HTML in message for email
-        channel,
-        priority: options?.priority ?? NotificationPriority.NORMAL,
-        status: NotificationStatus.PENDING,
-        metadata: (options?.metadata ?? {}) as Prisma.InputJsonValue,
+    // Map priority
+    let priority: 'low' | 'normal' | 'high' = 'normal';
+    if (options?.priority === NotificationPriority.HIGH) priority = 'high';
+    else if (options?.priority === NotificationPriority.LOW) priority = 'low';
+
+    // Queue the notification with email content in data for the processor
+    await this.queueNotification(
+      userId,
+      templateName.toUpperCase(),
+      subject,
+      html,
+      {
+        ...options?.metadata,
+        template: templateName,
+        templateData,
+        isHtml: true,
       },
-    });
-
-    const emailProvider = this.providers.get(NotificationChannel.EMAIL) as EmailProvider;
-    if (!emailProvider) {
-      return this.prisma.notification.update({
-        where: { id: notification.id },
-        data: { status: NotificationStatus.FAILED, errorMessage: 'Email provider not available' },
-      });
-    }
-
-    // Use the enhanced send method with HTML
-    const result = await emailProvider.sendHtml(user.email, subject, html, options?.metadata ?? {});
-
-    return this.prisma.notification.update({
-      where: { id: notification.id },
-      data: result.ok
-        ? { status: NotificationStatus.SENT, sentAt: new Date() }
-        : { status: NotificationStatus.FAILED, errorMessage: result.error },
-    });
+      ['email'],
+      priority,
+    );
   }
 
   /**
-   * Send a templated SMS notification.
-   * Uses Handlebars templates for SMS messages.
+   * Queue a templated SMS notification for async delivery.
+   * Renders the template and queues the notification.
    */
   async sendTemplatedSms(
     userId: string,
     templateName: string,
     templateData: TemplateData,
     options?: {
-      channel?: NotificationChannel;
       priority?: NotificationPriority;
       metadata?: Record<string, unknown>;
     },
-  ) {
+  ): Promise<void> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException('User not found');
     if (!user.phone) {
@@ -265,41 +284,30 @@ export class NotificationsService {
         throw new BadRequestException(`Unknown SMS template: ${templateName}`);
     }
 
-    const channel = options?.channel ?? NotificationChannel.SMS;
-    const notification = await this.prisma.notification.create({
-      data: {
-        userId,
-        type: templateName.toUpperCase(),
-        title: message.substring(0, 100), // Short title for SMS
-        message,
-        channel,
-        priority: options?.priority ?? NotificationPriority.NORMAL,
-        status: NotificationStatus.PENDING,
-        metadata: (options?.metadata ?? {}) as Prisma.InputJsonValue,
+    // Map priority
+    let priority: 'low' | 'normal' | 'high' = 'normal';
+    if (options?.priority === NotificationPriority.HIGH) priority = 'high';
+    else if (options?.priority === NotificationPriority.LOW) priority = 'low';
+
+    // Queue the notification
+    await this.queueNotification(
+      userId,
+      templateName.toUpperCase(),
+      message.substring(0, 100),
+      message,
+      {
+        ...options?.metadata,
+        template: templateName,
+        templateData,
       },
-    });
-
-    const smsProvider = this.providers.get(NotificationChannel.SMS) as SmsProvider;
-    if (!smsProvider) {
-      return this.prisma.notification.update({
-        where: { id: notification.id },
-        data: { status: NotificationStatus.FAILED, errorMessage: 'SMS provider not available' },
-      });
-    }
-
-    const result = await smsProvider.send(user.phone, '', message, options?.metadata ?? {});
-
-    return this.prisma.notification.update({
-      where: { id: notification.id },
-      data: result.ok
-        ? { status: NotificationStatus.SENT, sentAt: new Date() }
-        : { status: NotificationStatus.FAILED, errorMessage: result.error },
-    });
+      ['sms'],
+      priority,
+    );
   }
 
   /**
-   * Send both email and SMS for important notifications.
-   * Falls back gracefully if one channel is not configured.
+   * Queue both email and SMS for important notifications.
+   * Queues each channel separately for async delivery.
    */
   async sendTemplatedMultiChannel(
     userId: string,
@@ -307,42 +315,29 @@ export class NotificationsService {
     templateData: TemplateData,
     options?: {
       emailSubject?: string;
-      channels?: NotificationChannel[];
+      channels?: ('email' | 'sms')[];
       priority?: NotificationPriority;
       metadata?: Record<string, unknown>;
     },
-  ) {
-    const channels = options?.channels ?? [NotificationChannel.EMAIL, NotificationChannel.SMS];
-    const results: Record<string, { ok: boolean; error?: string }> = {};
+  ): Promise<void> {
+    const channels = options?.channels ?? ['email', 'sms'];
 
-    // Send email if requested
-    if (channels.includes(NotificationChannel.EMAIL)) {
-      try {
-        await this.sendTemplatedEmail(userId, templateName, templateData, {
-          subject: options?.emailSubject,
-          priority: options?.priority,
-          metadata: options?.metadata,
-        });
-        results.email = { ok: true };
-      } catch (err) {
-        results.email = { ok: false, error: (err as Error).message };
-      }
+    // Queue email if requested
+    if (channels.includes('email')) {
+      await this.sendTemplatedEmail(userId, templateName, templateData, {
+        subject: options?.emailSubject,
+        priority: options?.priority,
+        metadata: options?.metadata,
+      });
     }
 
-    // Send SMS if requested
-    if (channels.includes(NotificationChannel.SMS)) {
-      try {
-        await this.sendTemplatedSms(userId, templateName, templateData, {
-          priority: options?.priority,
-          metadata: options?.metadata,
-        });
-        results.sms = { ok: true };
-      } catch (err) {
-        results.sms = { ok: false, error: (err as Error).message };
-      }
+    // Queue SMS if requested
+    if (channels.includes('sms')) {
+      await this.sendTemplatedSms(userId, templateName, templateData, {
+        priority: options?.priority,
+        metadata: options?.metadata,
+      });
     }
-
-    return results;
   }
 
   /** Broadcast one notification to many users (e.g. appointment updates). */

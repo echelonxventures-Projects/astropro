@@ -45,7 +45,7 @@ const mockSession = {
   }),
 };
 const mockConfig = { get: jest.fn() };
-const mockNotifications = { sendNotification: jest.fn().mockResolvedValue(undefined) };
+const mockNotifications = { sendTemplatedEmail: jest.fn().mockResolvedValue(undefined) };
 
 const mockTx = {
   user: { create: jest.fn() },

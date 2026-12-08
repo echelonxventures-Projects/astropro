@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { NotificationsService } from './notifications.service';
 import { PrismaService } from '../../database/prisma.service';
 import { TemplateService } from './templates/template.service';
+import { QueueService } from '../../queue/queue.service';
 import { NotificationChannel, NotificationStatus, UserStatus } from '@prisma/client';
 
 const mockPrisma: {
@@ -29,6 +30,10 @@ const mockPrisma: {
   $transaction: jest.fn(),
 };
 
+const mockQueueService = {
+  addNotification: jest.fn().mockResolvedValue(undefined),
+};
+
 const makeConfig = (keys: Record<string, string>) => ({
   get: (path: string, def?: unknown) => keys[path] ?? def,
 });
@@ -43,6 +48,7 @@ describe('NotificationsService', () => {
         NotificationsService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: TemplateService, useValue: { render: jest.fn().mockReturnValue('<p>test</p>') } },
+        { provide: QueueService, useValue: mockQueueService },
         // No SENDGRID / TWILIO keys: providers must fall back to log-only.
         { provide: ConfigService, useValue: makeConfig({}) },
       ],
@@ -60,8 +66,8 @@ describe('NotificationsService', () => {
     );
   });
 
-  it('delivers in-app notifications without any external key', async () => {
-    const result = await service.send({
+  it('queues in-app notifications without any external key', async () => {
+    await service.send({
       userId: 'user-1',
       type: 'appointment.reminder',
       title: 'Reminder',
@@ -69,16 +75,20 @@ describe('NotificationsService', () => {
       channel: NotificationChannel.IN_APP,
     });
 
-    expect(result.status).toBe(NotificationStatus.SENT);
-    expect(mockPrisma.notification.update).toHaveBeenCalledWith(
+    expect(mockQueueService.addNotification).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ status: NotificationStatus.SENT }),
+        userId: 'user-1',
+        type: 'appointment.reminder',
+        title: 'Reminder',
+        body: 'Your session starts soon',
+        channels: ['in_app'],
+        priority: 'normal',
       }),
     );
   });
 
-  it('email channel without SendGrid key degrades to logged-but-successful', async () => {
-    const result = await service.send({
+  it('queues email notifications', async () => {
+    await service.send({
       userId: 'user-1',
       type: 'payment.receipt',
       title: 'Receipt',
@@ -86,7 +96,16 @@ describe('NotificationsService', () => {
       channel: NotificationChannel.EMAIL,
     });
 
-    expect(result.status).toBe(NotificationStatus.SENT);
+    expect(mockQueueService.addNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'user-1',
+        type: 'payment.receipt',
+        title: 'Receipt',
+        body: 'Thanks for your payment',
+        channels: ['email'],
+        priority: 'normal',
+      }),
+    );
   });
 
   it('reports which channels are configured', () => {
@@ -102,10 +121,10 @@ describe('NotificationsService', () => {
     expect(result.markedRead).toBe(3);
   });
 
-  it('fails cleanly when the user has no phone for SMS', async () => {
+  it('queues SMS notifications even when user has no phone (queue will handle it)', async () => {
     mockPrisma.user.findUnique.mockResolvedValue({ id: 'user-2', email: 'a@b.c', phone: null });
 
-    const result = await service.send({
+    await service.send({
       userId: 'user-2',
       type: 'otp.login',
       title: 'OTP',
@@ -113,6 +132,15 @@ describe('NotificationsService', () => {
       channel: NotificationChannel.SMS,
     });
 
-    expect(result.status).toBe(NotificationStatus.FAILED);
+    expect(mockQueueService.addNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'user-2',
+        type: 'otp.login',
+        title: 'OTP',
+        body: '123456',
+        channels: ['sms'],
+        priority: 'normal',
+      }),
+    );
   });
 });

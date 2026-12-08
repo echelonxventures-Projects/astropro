@@ -48,6 +48,11 @@ export class NotificationProcessor extends WorkerHost {
             case 'sms':
               result = await this.sendSms(userId, body, data);
               break;
+            case 'in_app':
+              // In-app notifications are already created in the database via create() call
+              // No external delivery needed - just mark as sent
+              result = undefined;
+              break;
             default:
               this.logger.warn(`Unknown notification channel: ${channel}`);
               deliveryResults.push({ channel, ok: false, error: `Unknown channel: ${channel}` });
