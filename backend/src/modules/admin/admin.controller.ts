@@ -2,7 +2,7 @@ import { Controller, Get, Post, Patch, Delete, Query, Param, Body, Req, UseGuard
 import { ApiBearerAuth, ApiOperation, ApiTags, ApiParam, ApiBody, ApiQuery } from '@nestjs/swagger';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
-import { UserRole, UserStatus, PaymentStatus, PaymentGateway, PaymentType, PayoutStatus } from '@prisma/client';
+import { UserRole, UserStatus, PaymentStatus, PaymentGateway, PaymentType, PayoutStatus, KycStatus, KycDocumentType } from '@prisma/client';
 import { AdminService } from './admin.service';
 import { Prisma } from '@prisma/client';
 import { TemplateService } from '../notifications/templates/template.service';
@@ -427,6 +427,78 @@ export class AdminController {
   @ApiOperation({ summary: 'Initialize default platform settings if they don\'t exist' })
   initializeDefaultSettings() {
     return this.adminService.initializeDefaultSettings();
+  }
+
+  // ============================================
+  // KYC Management (Phase 3 Task 5)
+  // ============================================
+
+  @Get('kyc')
+  @ApiOperation({ summary: 'List KYC records with pagination and filters' })
+  @ApiQuery({ name: 'page', required: false, type: Number, description: 'Page number (default: 1)' })
+  @ApiQuery({ name: 'limit', required: false, type: Number, description: 'Items per page (default: 20, max: 100)' })
+  @ApiQuery({ name: 'status', required: false, enum: KycStatus, description: 'Filter by KYC status' })
+  @ApiQuery({ name: 'documentType', required: false, enum: KycDocumentType, description: 'Filter by document type' })
+  @ApiQuery({ name: 'userId', required: false, type: String, description: 'Filter by user ID' })
+  @ApiQuery({ name: 'sortBy', required: false, type: String, description: 'Sort field (default: createdAt)' })
+  @ApiQuery({ name: 'sortOrder', required: false, enum: ['asc', 'desc'], description: 'Sort order (default: desc)' })
+  listKycRecords(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('status') status?: KycStatus,
+    @Query('documentType') documentType?: KycDocumentType,
+    @Query('userId') userId?: string,
+    @Query('sortBy') sortBy?: string,
+    @Query('sortOrder') sortOrder?: 'asc' | 'desc',
+  ) {
+    return this.adminService.listKycRecords({
+      page: parseInt(page ?? '1', 10),
+      limit: parseInt(limit ?? '20', 10),
+      status,
+      documentType,
+      userId,
+      sortBy,
+      sortOrder,
+    });
+  }
+
+  @Get('kyc/stats')
+  @ApiOperation({ summary: 'KYC statistics/summary' })
+  kycStats() {
+    return this.adminService.getKycStats();
+  }
+
+  @Get('kyc/:id')
+  @ApiOperation({ summary: 'Get KYC record by ID with full details' })
+  @ApiParam({ name: 'id', description: 'KYC record UUID' })
+  getKycRecordById(@Param('id') id: string) {
+    return this.adminService.getKycRecordById(id);
+  }
+
+  @Post('kyc/:id/approve')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Admin approves a KYC record' })
+  @ApiParam({ name: 'id', description: 'KYC record UUID' })
+  @ApiBody({ schema: { properties: { reviewNotes: { type: 'string', example: 'Documents verified successfully' } } } })
+  approveKycRecord(
+    @Param('id') id: string,
+    @Body('reviewNotes') reviewNotes: string,
+    @Req() req: any,
+  ) {
+    return this.adminService.approveKycRecord(id, req.user.id, reviewNotes);
+  }
+
+  @Post('kyc/:id/reject')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Admin rejects a KYC record' })
+  @ApiParam({ name: 'id', description: 'KYC record UUID' })
+  @ApiBody({ schema: { properties: { reviewNotes: { type: 'string', example: 'Document unclear, please re-upload' } }, required: ['reviewNotes'] } })
+  rejectKycRecord(
+    @Param('id') id: string,
+    @Body('reviewNotes') reviewNotes: string,
+    @Req() req: any,
+  ) {
+    return this.adminService.rejectKycRecord(id, req.user.id, reviewNotes);
   }
 
   // ============================================

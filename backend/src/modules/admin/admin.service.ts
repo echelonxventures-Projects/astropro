@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
-import { AppointmentStatus, PaymentStatus, UserStatus, UserRole, VerificationStatus, PaymentGateway, PaymentType, PayoutStatus } from '@prisma/client';
+import { AppointmentStatus, PaymentStatus, UserStatus, UserRole, VerificationStatus, PaymentGateway, PaymentType, PayoutStatus, KycStatus, KycDocumentType } from '@prisma/client';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
@@ -1205,6 +1205,215 @@ export class AdminService {
       currency: 'USD', // Default, could be from consultant settings
       transactionCount: payments.length,
       payoutCount: completedPayouts.length,
+    };
+  }
+
+  // ============================================
+  // KYC Management (Phase 3 Task 5)
+  // ============================================
+
+  /** List KYC records with pagination and filters. */
+  async listKycRecords(params: {
+    page?: number;
+    limit?: number;
+    status?: KycStatus;
+    documentType?: KycDocumentType;
+    userId?: string;
+    sortBy?: string;
+    sortOrder?: 'asc' | 'desc';
+  }) {
+    const page = Math.max(1, params.page ?? 1);
+    const limit = Math.min(Math.max(params.limit ?? 20, 1), 100);
+    const skip = (page - 1) * limit;
+
+    const where: Record<string, any> = {};
+
+    if (params.status) {
+      where.status = params.status;
+    }
+
+    if (params.documentType) {
+      where.documentType = params.documentType;
+    }
+
+    if (params.userId) {
+      where.userId = params.userId;
+    }
+
+    const sortBy = params.sortBy ?? 'createdAt';
+    const sortOrder = params.sortOrder ?? 'desc';
+
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.kycRecord.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { [sortBy]: sortOrder },
+        include: {
+          user: { select: { id: true, email: true, firstName: true, lastName: true, role: true, status: true } },
+        },
+      }),
+      this.prisma.kycRecord.count({ where }),
+    ]);
+
+    return {
+      items,
+      total,
+      page,
+      limit,
+      pages: Math.ceil(total / limit),
+    };
+  }
+
+  /** Get single KYC record by ID with full details. */
+  async getKycRecordById(kycId: string) {
+    const kyc = await this.prisma.kycRecord.findUnique({
+      where: { id: kycId },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+            phone: true,
+            role: true,
+            status: true,
+            consultant: { select: { id: true, domain: true, verificationStatus: true } },
+          },
+        },
+      },
+    });
+
+    if (!kyc) {
+      throw new NotFoundException('KYC record not found');
+    }
+
+    return kyc;
+  }
+
+  /** Admin approves a KYC record. */
+  async approveKycRecord(kycId: string, adminId: string, reviewNotes?: string) {
+    const kyc = await this.prisma.kycRecord.findUnique({
+      where: { id: kycId },
+      include: { user: { select: { id: true, email: true, firstName: true, lastName: true } } },
+    });
+    if (!kyc) {
+      throw new NotFoundException('KYC record not found');
+    }
+
+    if (kyc.status !== KycStatus.PENDING) {
+      throw new BadRequestException('Only pending KYC records can be approved');
+    }
+
+    const updated = await this.prisma.kycRecord.update({
+      where: { id: kycId },
+      data: {
+        status: KycStatus.APPROVED,
+        reviewedBy: adminId,
+        reviewNotes: reviewNotes ?? null,
+        reviewedAt: new Date(),
+      },
+      include: { user: { select: { id: true, email: true, firstName: true, lastName: true } } },
+    });
+
+    // If the user is a consultant, update their verification status
+    if (kyc.user) {
+      await this.prisma.consultant.update({
+        where: { userId: kyc.userId },
+        data: { verificationStatus: VerificationStatus.VERIFIED, verifiedAt: new Date(), verifiedBy: adminId },
+      }).catch(() => {
+        // Consultant profile might not exist, ignore
+      });
+    }
+
+    // Log audit trail
+    await this.prisma.auditLog.create({
+      data: {
+        userId: adminId,
+        action: 'KYC_APPROVE',
+        entityType: 'KycRecord',
+        entityId: kycId,
+        metadata: { documentType: kyc.documentType, userId: kyc.userId, reviewNotes },
+      },
+    });
+
+    return updated;
+  }
+
+  /** Admin rejects a KYC record. */
+  async rejectKycRecord(kycId: string, adminId: string, reviewNotes: string) {
+    const kyc = await this.prisma.kycRecord.findUnique({
+      where: { id: kycId },
+      include: { user: { select: { id: true, email: true, firstName: true, lastName: true } } },
+    });
+    if (!kyc) {
+      throw new NotFoundException('KYC record not found');
+    }
+
+    if (kyc.status !== KycStatus.PENDING) {
+      throw new BadRequestException('Only pending KYC records can be rejected');
+    }
+
+    if (!reviewNotes || reviewNotes.trim().length === 0) {
+      throw new BadRequestException('Review notes are required when rejecting a KYC record');
+    }
+
+    const updated = await this.prisma.kycRecord.update({
+      where: { id: kycId },
+      data: {
+        status: KycStatus.REJECTED,
+        reviewedBy: adminId,
+        reviewNotes,
+        reviewedAt: new Date(),
+      },
+      include: { user: { select: { id: true, email: true, firstName: true, lastName: true } } },
+    });
+
+    // If the user is a consultant, update their verification status
+    if (kyc.user) {
+      await this.prisma.consultant.update({
+        where: { userId: kyc.userId },
+        data: { verificationStatus: VerificationStatus.REJECTED },
+      }).catch(() => {
+        // Consultant profile might not exist, ignore
+      });
+    }
+
+    // Log audit trail
+    await this.prisma.auditLog.create({
+      data: {
+        userId: adminId,
+        action: 'KYC_REJECT',
+        entityType: 'KycRecord',
+        entityId: kycId,
+        metadata: { documentType: kyc.documentType, userId: kyc.userId, reviewNotes },
+      },
+    });
+
+    return updated;
+  }
+
+  /** KYC statistics/summary. */
+  async getKycStats() {
+    const [byStatus, byDocumentType, totalCount] = await this.prisma.$transaction([
+      this.prisma.kycRecord.groupBy({
+        by: ['status'],
+        _count: true,
+        orderBy: { status: 'asc' },
+      }),
+      this.prisma.kycRecord.groupBy({
+        by: ['documentType'],
+        _count: true,
+        orderBy: { documentType: 'asc' },
+      }),
+      this.prisma.kycRecord.count(),
+    ]);
+
+    return {
+      total: totalCount,
+      byStatus: byStatus.map((s) => ({ status: s.status, count: s._count })),
+      byDocumentType: byDocumentType.map((d) => ({ documentType: d.documentType, count: d._count })),
     };
   }
 

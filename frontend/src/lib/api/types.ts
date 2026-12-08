@@ -271,3 +271,50 @@ export interface TwoFactorSetupResponse {
 export interface VerifyTwoFactorDto {
   code: string;
 }
+
+export type KycStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type KycDocumentType = 'PASSPORT' | 'DRIVING_LICENSE' | 'NATIONAL_ID' | 'PROFESSIONAL_LICENSE';
+
+export interface KycRecord {
+  id: string;
+  userId: string;
+  documentType: KycDocumentType;
+  documentNumber: string;
+  documentFrontUrl: string;
+  documentBackUrl: string | null;
+  status: KycStatus;
+  reviewedBy: string | null;
+  reviewNotes: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  user: {
+    id: string;
+    email: string;
+    firstName: string;
+    lastName: string;
+    role: 'SUPER_ADMIN' | 'CONSULTANT' | 'USER';
+    status: 'ACTIVE' | 'SUSPENDED' | 'DELETED';
+    consultant: {
+      id: string;
+      domain: string;
+      verificationStatus: 'PENDING' | 'VERIFIED' | 'REJECTED';
+    } | null;
+  };
+}
+
+export interface KycFilters {
+  page?: number;
+  limit?: number;
+  status?: KycStatus;
+  documentType?: KycDocumentType;
+  userId?: string;
+  search?: string;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
+}
+
+export interface KycStats {
+  total: number;
+  byStatus: Array<{ status: KycStatus; count: number }>;
+  byDocumentType: Array<{ documentType: KycDocumentType; count: number }>;
+}

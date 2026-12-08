@@ -55,7 +55,7 @@
 | P3-2 | Email Template Preview/Test | ✅ Done | /admin/emails/preview route with all templates, sample data, Litmus-ready HTML |
 | P3-3 | GDPR Data Export | ✅ Done | GET /api/v1/compliance/data-export - full user data export with download option |
 | P3-4 | GDPR Account Deletion | ✅ Done | POST /api/v1/compliance/account-deletion/request + DELETE /api/v1/compliance/account-deletion with confirmation token |
-| P3-5 | KYC Viewer in Admin | ⏳ Pending | |
+| P3-5 | KYC Viewer in Admin | ✅ Done | /admin/kyc page with list, filters, view dialog with document images, approve/reject actions with review notes. Backend: list, get, approve, reject, stats endpoints with audit trail. |
 | P3-6 | Consultant Calendar Export (.ics) | ⏳ Pending | |
 | P3-7 | Referral Program | ⏳ Pending | |
 | P3-8 | Analytics Event Instrumentation | ⏳ Pending | |
@@ -126,6 +126,7 @@
 | 2026-12-08 | Email Template Preview/Test (Phase 3 Task 2) | ✅ Done | /admin/emails/preview page with sidebar list, iframe preview, HTML source dialog, sample data dialog, copy/download/open-in-tab actions. Backend: /admin/emails/preview and /admin/emails/preview/:templateName endpoints returning combined HTML or JSON for Litmus/Email on Acid testing. |
 | 2026-12-08 | GDPR Data Export (Phase 3 Task 3) | ✅ Done | GET /api/v1/compliance/data-export with full user data export (user, consultant, appointments, payments, documents, notifications, reviews, OAuth, tokens, audit logs, consents, preferences). Supports JSON and file download. |
 | 2026-12-08 | GDPR Account Deletion (Phase 3 Task 4) | ✅ Done | Two-step deletion: POST /api/v1/compliance/account-deletion/request generates confirmation token, DELETE /api/v1/compliance/account-deletion confirms. Anonymizes payments, appointments, deletes documents/notifications/reviews/OAuth/tokens/consents/preferences, handles consultant data. |
+| 2026-12-08 | KYC Viewer in Admin (Phase 3 Task 5) | ✅ Done | /admin/kyc page with list, filters, view dialog with document images, approve/reject actions with review notes. Backend: list, get, approve, reject, stats endpoints with audit trail. |
 
 ---
 
