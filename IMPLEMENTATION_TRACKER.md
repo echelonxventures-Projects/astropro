@@ -48,6 +48,19 @@
 | P0-4 | Global Error Boundary | ✅ Done | Sentry ErrorBoundary wraps app, instrumentation.ts, client/server/edge configs |
 | P0-5 | Rate Limit Alerting | ✅ Done | ThrottlerAlertGuard with Slack/PagerDuty/console alerting |
 
+### Phase 3: Admin & Compliance Features
+| ID | Task | Status | Notes |
+|----|------|--------|-------|
+| P3-1 | Consultant Onboarding Polish | ✅ Done | 5-step wizard with auto-save, validation, S3 upload, legal agreements |
+| P3-2 | Email Template Preview/Test | ✅ Done | /admin/emails/preview route with all templates, sample data, Litmus-ready HTML |
+| P3-3 | GDPR Data Export | ⏳ Pending | POST /api/v1/compliance/data-export |
+| P3-4 | GDPR Account Deletion | ⏳ Pending | DELETE /api/v1/compliance/account-deletion |
+| P3-5 | KYC Viewer in Admin | ⏳ Pending | |
+| P3-6 | Consultant Calendar Export (.ics) | ⏳ Pending | |
+| P3-7 | Referral Program | ⏳ Pending | |
+| P3-8 | Analytics Event Instrumentation | ⏳ Pending | |
+| P3-9 | Search Indexing Job | ⏳ Pending | |
+
 ### 6. Consultant Dashboard
 - [x] `/consultant/dashboard` route with layout
 - [x] Schedule management (availability CRUD, exceptions)
@@ -110,6 +123,7 @@
 | 2026-12-08 | Notification Dispatch Queue (Phase 2 Task 3) | ✅ Done | QueueService integration in NotificationsService, all send methods queue via BullMQ, NotificationProcessor handles delivery |
 | 2026-12-08 | Document Processing Queue (Phase 2 Task 4) | ✅ Done | QueueService integration in DocumentsService, auto-queues virus-scan, thumbnail, OCR on upload/confirmUpload |
 | 2026-12-08 | Consultant Onboarding Polish (Phase 3 Task 1) | ✅ Done | 5-step wizard: Basic Info, Expertise/Pricing, Weekly Availability, Document Upload (domain-specific required docs + S3 presigned upload), Review/Submit with legal agreements. Auto-save draft to localStorage, validation per step. |
+| 2026-12-08 | Email Template Preview/Test (Phase 3 Task 2) | ✅ Done | /admin/emails/preview page with sidebar list, iframe preview, HTML source dialog, sample data dialog, copy/download/open-in-tab actions. Backend: /admin/emails/preview and /admin/emails/preview/:templateName endpoints returning combined HTML or JSON for Litmus/Email on Acid testing. |
 
 ---
 

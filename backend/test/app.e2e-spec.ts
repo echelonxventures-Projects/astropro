@@ -19,6 +19,7 @@ import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/database/prisma.service';
 import { RedisService } from '../src/redis/redis.service';
 import { JwtAuthGuard } from '../src/common/guards/jwt-auth.guard';
+import { TemplateService } from '../src/modules/notifications/templates/template.service';
 
 /**
  * Deterministic e2e smoke test.
@@ -161,6 +162,17 @@ describe('App (e2e)', () => {
     update: jest.fn().mockResolvedValue({}),
   };
 
+  const mockTemplateService = {
+    getAvailableTemplates: jest.fn().mockReturnValue(['welcome', 'password-reset', 'appointment-reminder', 'booking-confirmation', 'payment-receipt']),
+    getDefaultData: jest.fn().mockReturnValue({ platformName: 'Test Platform', frontendUrl: 'http://localhost:3000', currentYear: 2024 }),
+    render: jest.fn().mockReturnValue('<html><body>Test Template</body></html>'),
+    renderWelcome: jest.fn().mockReturnValue('<html><body>Welcome</body></html>'),
+    renderPasswordReset: jest.fn().mockReturnValue('<html><body>Password Reset</body></html>'),
+    renderAppointmentReminder: jest.fn().mockReturnValue('<html><body>Appointment Reminder</body></html>'),
+    renderBookingConfirmation: jest.fn().mockReturnValue('<html><body>Booking Confirmation</body></html>'),
+    renderPaymentReceipt: jest.fn().mockReturnValue('<html><body>Payment Receipt</body></html>'),
+  };
+
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -203,6 +215,8 @@ describe('App (e2e)', () => {
       .useValue(mockPaymentsServiceForQueue)
       .overrideProvider(DocumentsService)
       .useValue(mockDocumentsServiceForQueue)
+      .overrideProvider(TemplateService)
+      .useValue(mockTemplateService)
       .overrideProvider(Reflector)
       .useValue(new Reflector())
       .useMocker((token) => {
