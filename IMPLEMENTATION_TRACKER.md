@@ -130,6 +130,7 @@
 | 2026-12-08 | Consultant Calendar Export (Phase 3 Task 6) | ✅ Done | GET /consultants/me/calendar/export endpoint with .ics file download, filters (fromDate, toDate, status), includes appointment details, client info, payment status. Frontend: Export Calendar button on consultant dashboard. |
 | 2026-12-08 | Automated DB Backup Verification (Phase 4 Task 6) | ✅ Done | BackupVerificationService with pg_restore integrity checks, restore test to isolated DB, configurable retention cleanup, scheduled verification (daily 3 AM), manual trigger, history & stats, health check, alerting on failures. BackupController with admin endpoints. |
 | 2026-12-08 | Disaster Recovery Runbook (Phase 4 Task 7) | ✅ Done | Complete DR runbook with RTO/RPO targets, 6 disaster scenarios, backup/restore procedures, failover checklists, communication plan, DR drill schedules, quick reference commands, escalation contacts. |
+| 2026-12-08 | Load Testing & Capacity Planning (Phase 4 Task 8) | ✅ Done | Complete k6 suite with 5 scenarios (auth, appointments, consultants, payments, combined), 5 load profiles (smoke/load/stress/spike/soak), thresholds per endpoint, baseline benchmarks template, K8s HPA auto-scaling config, CI/CD integration guide. |
 
 ---
 
@@ -209,5 +210,5 @@
 | P4-5 | Performance Monitoring (APM) | ✅ Done | MonitoringModule with ApmService: multi-provider support (Datadog, New Relic, Sentry, custom), distributed tracing (startSpan/endSpan), metrics collection (timing, counters, gauges, histograms), automatic span export, buffered metrics flush, health checks. Global module registered. |
 | P4-6 | Automated DB Backup Verification | ✅ Done | BackupVerificationService with pg_restore integrity checks, restore test to isolated DB, configurable retention cleanup, scheduled verification (daily 3 AM), manual trigger, history & stats, health check, alerting on failures. BackupController with admin endpoints. |
 | P4-7 | Disaster Recovery Runbook | ✅ Done | Complete DR runbook with RTO/RPO targets (DB: 30min/5min, App: 10min/0), 6 disaster scenarios with step-by-step procedures, backup/restore procedures, failover checklists, communication plan, DR drill schedules, quick reference commands, escalation contacts. |
-| P4-8 | Load Testing & Capacity Planning | ⏳ Pending | k6/Locust scripts, baseline benchmarks, auto-scaling thresholds |
+| P4-8 | Load Testing & Capacity Planning | ✅ Done | Complete k6 suite with 5 scenarios (auth, appointments, consultants, payments, combined), 5 load profiles (smoke/load/stress/spike/soak), thresholds per endpoint, baseline benchmarks template, K8s HPA auto-scaling config, CI/CD integration guide. |
 | P4-9 | Accessibility (a11y) Audit | ⏳ Pending | WCAG 2.1 AA compliance, screen reader testing, keyboard navigation |
