@@ -767,3 +767,20 @@ model ReferralCode {
 
   @@map("referral_codes")
 }
+
+model WebhookEvent {
+  id           String   @id @default(uuid())
+  gateway      String   // e.g., "stripe", "razorpay", "paypal"
+  eventId      String   // Unique event ID from the gateway (idempotency key)
+  eventType    String   // e.g., "payment_intent.succeeded", "payment.captured"
+  payload      Json     // Full webhook payload for debugging/replay
+  processed    Boolean  @default(false)
+  processedAt  DateTime?
+  errorMessage String?
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@unique([gateway, eventId])
+  @@index([gateway, processed])
+  @@map("webhook_events")
+}

@@ -289,7 +289,9 @@ export class PaymentsService {
     return env !== 'production';
   }
 
-  /** Webhook reconciliation: gateway callbacks confirm or fail payments. */
+  /** Webhook reconciliation: gateway callbacks confirm or fail payments.
+   * Implements idempotency using WebhookEvent model to prevent duplicate processing.
+   */
   async handleWebhook(
     gateway: PaymentGateway,
     eventType: string,
@@ -301,24 +303,96 @@ export class PaymentsService {
       throw new BadRequestException('Invalid webhook signature');
     }
 
+    // Extract gateway-specific event ID for idempotency
+    const eventId = this.extractEventId(gateway, body);
+    if (!eventId) {
+      this.logger.warn(`No event ID found in ${gateway} webhook, skipping idempotency check`);
+    } else {
+      // Check if event was already processed (idempotency)
+      const existingEvent = await this.prisma.webhookEvent.findUnique({
+        where: { gateway_eventId: { gateway: gateway.toLowerCase(), eventId } },
+      });
+
+      if (existingEvent) {
+        if (existingEvent.processed) {
+          this.logger.log(`Webhook event ${eventId} from ${gateway} already processed, skipping`);
+          return { processed: true, idempotent: true };
+        }
+        // Event exists but not processed - we'll process it now
+      } else {
+        // Record the event for idempotency tracking
+        await this.prisma.webhookEvent.create({
+          data: {
+            gateway: gateway.toLowerCase(),
+            eventId,
+            eventType,
+            payload: body as any,
+            processed: false,
+          },
+        }).catch((err) => {
+          // If unique constraint fails, another request is processing it
+          if (err.code === 'P2002') {
+            this.logger.log(`Webhook event ${eventId} from ${gateway} being processed by another request`);
+            return { processed: true, idempotent: true };
+          }
+          throw err;
+        });
+      }
+    }
+
     const externalId = extractExternalId(gateway, body);
     if (!externalId) return { ignored: true };
 
     const payment = await this.prisma.payment.findFirst({ where: { gatewayPaymentId: externalId } });
     if (!payment) return { ignored: true };
 
-    if (eventType.includes('succeeded') || eventType.includes('captured') || eventType === 'CHECKOUT.ORDER.APPROVED') {
-      await this.prisma.payment.update({
-        where: { id: payment.id },
-        data: { status: PaymentStatus.SUCCEEDED, paidAt: new Date() },
-      });
-    } else if (eventType.includes('failed') || eventType === 'CHECKOUT.ORDER.DECLINED') {
-      await this.prisma.payment.update({
-        where: { id: payment.id },
-        data: { status: PaymentStatus.FAILED, failureReason: eventType },
-      });
+    try {
+      if (eventType.includes('succeeded') || eventType.includes('captured') || eventType === 'CHECKOUT.ORDER.APPROVED') {
+        await this.prisma.payment.update({
+          where: { id: payment.id },
+          data: { status: PaymentStatus.SUCCEEDED, paidAt: new Date() },
+        });
+      } else if (eventType.includes('failed') || eventType === 'CHECKOUT.ORDER.DECLINED') {
+        await this.prisma.payment.update({
+          where: { id: payment.id },
+          data: { status: PaymentStatus.FAILED, failureReason: eventType },
+        });
+      }
+
+      // Mark event as processed
+      if (eventId) {
+        await this.prisma.webhookEvent.update({
+          where: { gateway_eventId: { gateway: gateway.toLowerCase(), eventId } },
+          data: { processed: true, processedAt: new Date() },
+        });
+      }
+
+      return { processed: true };
+    } catch (error) {
+      // Mark event as failed
+      if (eventId) {
+        await this.prisma.webhookEvent.update({
+          where: { gateway_eventId: { gateway: gateway.toLowerCase(), eventId } },
+          data: { processed: true, processedAt: new Date(), errorMessage: (error as Error).message },
+        }).catch(() => {}); // Ignore errors in error handling
+      }
+      throw error;
     }
-    return { processed: true };
+  }
+
+  /** Extract gateway-specific event ID for idempotency tracking. */
+  private extractEventId(gateway: PaymentGateway, body: Record<string, unknown>): string | null {
+    const b = body as Record<string, any>;
+    switch (gateway) {
+      case PaymentGateway.STRIPE:
+        return b?.id as string ?? null; // Stripe event.id
+      case PaymentGateway.RAZORPAY:
+        return b?.payload?.payment?.entity?.id as string ?? b?.id as string ?? null; // Razorpay payment ID
+      case PaymentGateway.PAYPAL:
+        return b?.resource?.id as string ?? b?.id as string ?? null; // PayPal resource ID
+      default:
+        return null;
+    }
   }
 
   /** Refund a succeeded payment (records the refund on the payment row). */
